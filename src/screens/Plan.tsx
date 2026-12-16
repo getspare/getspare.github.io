@@ -193,7 +193,10 @@ function ItemForm({ kind, item, onClose }: { kind: PlanKind; item?: PlanItem; on
 
   const save = () => {
     if (!ok) return
-    savePlanItem({ id: item?.id, kind, name: name.trim(), amount: Number(amount), dueDay, payee: payee.trim() || undefined, ...(hasInst ? { total, paid: Math.min(paid, total), asOf: today } : { total: undefined, paid: undefined, asOf: undefined }) })
+    // Counts left as they were keep their original date, so instalments paid earlier this period still count.
+    const untouched = !!item?.total && item.total === total && current?.paid === paid && item.dueDay === dueDay
+    const inst = untouched ? { total, paid: item.paid, asOf: item.asOf } : { total, paid: Math.min(paid, total), asOf: today }
+    savePlanItem({ id: item?.id, kind, name: name.trim(), amount: Number(amount), dueDay, payee: payee.trim() || undefined, ...(hasInst ? inst : { total: undefined, paid: undefined, asOf: undefined }) })
     onClose()
   }
   const remove = async () => {
@@ -370,10 +373,11 @@ function SplitForm({ item, onClose }: { item?: Split; onClose: () => void }) {
   const [friend, setFriend] = useState(item?.friend ?? '')
   const [note, setNote] = useState(item?.note ?? '')
   const [amount, setAmount] = useState(item ? String(item.amount) : '')
-  const [when, setWhen] = useState<'this' | 'next'>(item ? (payWhen(item, today, payday) === 'this' ? 'this' : 'next') : 'this')
+  const initialWhen: 'this' | 'next' = item ? (payWhen(item, today, payday) === 'this' ? 'this' : 'next') : 'this'
+  const [when, setWhen] = useState<'this' | 'next'>(initialWhen)
   const [aside, setAside] = useState(item?.budget ?? false)
   const ok = friend.trim().length > 0 && Number(amount) > 0
-  const fields = () => ({ friend: friend.trim(), note: note.trim(), amount: Number(amount), date: item?.date ?? today, payBy: payByDate(today, payday, when), budget: aside })
+  const fields = () => ({ friend: friend.trim(), note: note.trim(), amount: Number(amount), date: item?.date ?? today, payBy: item && when === initialWhen ? item.payBy : payByDate(today, payday, when), budget: aside })
   const friends = [...new Set(data.splits.map((x) => x.friend))].filter((f) => f !== friend).slice(0, 6)
   const paid = item ? splitPaid(data, item.id) : 0
   const remaining = item ? splitLeft(data, item) : 0

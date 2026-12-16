@@ -1,4 +1,4 @@
-import type { AppData, Cycle, Expense, PlanItem, PlanKind } from './types'
+import type { AppData, Cycle, CycleClose, Expense, PlanItem, PlanKind } from './types'
 import { addDays, countDueDays, cycleFor, diffDays, eachDay, fmtWeekdayLong, fromISO, nthDueDay, previousCycle } from './dates'
 import { CATEGORIES } from './categories'
 import { merchant } from './merchants'
@@ -22,8 +22,9 @@ export function instalments(item: PlanItem, on: string): Instalments | null {
   if (!item.total) return null
   const asOf = item.asOf ?? on
   const base = Math.min(item.paid ?? 0, item.total)
-  const auto = item.dueDay ? countDueDays(item.dueDay, asOf, on) : 0
-  const paid = Math.min(item.total, base + auto)
+  // Before the day the count was entered, take back the instalments due since then.
+  const auto = !item.dueDay ? 0 : on >= asOf ? countDueDays(item.dueDay, asOf, on) : -countDueDays(item.dueDay, on, asOf)
+  const paid = Math.max(0, Math.min(item.total, base + auto))
   const left = item.total - paid
   const remainingFromAsOf = item.total - base
   return {
@@ -31,7 +32,7 @@ export function instalments(item: PlanItem, on: string): Instalments | null {
     total: item.total,
     left,
     last: item.dueDay && remainingFromAsOf > 0 ? nthDueDay(item.dueDay, asOf, remainingFromAsOf) : null,
-    next: item.dueDay && left > 0 ? nthDueDay(item.dueDay, asOf, paid - base + 1) : null,
+    next: item.dueDay && left > 0 ? nthDueDay(item.dueDay, on, 1) : null,
   }
 }
 
@@ -78,7 +79,7 @@ export function effectiveCycle(data: AppData, cycle: Cycle): Cycle {
 export function breakdown(data: AppData, cycle: Cycle): Breakdown {
   const { plan, oneOffs, closes, settings } = data
   const prev = previousCycle(cycle, settings.payday)
-  const carry = closes.find((c) => c.start === prev.start && c.choice === 'carry')
+  const before = closes.find((c) => c.start === prev.start)
   const inCycle = oneOffs.filter((o) => o.date >= cycle.start && o.date <= cycle.end)
   const salary = settings.salary
   const extraIncome = sumKind(plan, 'income')
@@ -88,7 +89,7 @@ export function breakdown(data: AppData, cycle: Cycle): Breakdown {
   const saving = sumKind(plan, 'saving')
   const oneOffIn = inCycle.filter((o) => o.type === 'income').reduce((s, o) => s + o.amount, 0)
   const oneOffOut = inCycle.filter((o) => o.type === 'expense').reduce((s, o) => s + o.amount, 0)
-  const carryIn = carry?.leftover ?? 0
+  const carryIn = !before ? 0 : before.choice === 'carry' ? closeLeftover(data, before) : (before.carryOver ?? 0)
   const income = salary + extraIncome + oneOffIn + carryIn
   const committed = fixed + credit + saving + oneOffOut + owed
   const prorate = effectiveCycle(data, cycle).days / cycle.days
@@ -171,7 +172,8 @@ export function snapshot(data: AppData, today: string): Snapshot {
   const cycle = effectiveCycle(data, full)
   const b = breakdown(data, full)
   const byDay = spentByDay(budgetExpenses(data), cycle)
-  const days = dayStatuses(b.spendable, byDay, cycle, today)
+  // Before the first day (a clock set back, or a start date in the future) show the first day.
+  const days = dayStatuses(b.spendable, byDay, cycle, today < cycle.start ? cycle.start : today)
   const status = days[days.length - 1]
   const yesterday = days.length > 1 ? days[days.length - 2] : null
   const spentCycle = [...byDay.entries()].filter(([d]) => d <= cycle.end).reduce((s, [, v]) => s + v, 0)
@@ -240,27 +242,86 @@ export function pendingCloses(data: AppData, today: string): PendingClose[] {
   const out: PendingClose[] = []
   let c = previousCycle(current, payday)
   let guard = 0
-  while (c.start >= first.start && guard++ < 24) {
+  while (c.start >= first.start && guard++ < 1200) {
     if (!data.closes.some((x) => x.start === c.start)) out.unshift({ cycle: c, leftover: 0 })
     c = previousCycle(c, payday)
   }
   return out
 }
 
+function spentBetween(data: AppData, from: string, to: string): number {
+  return budgetExpenses(data).filter((e) => e.date >= from && e.date <= to).reduce((s, e) => s + e.amount, 0)
+}
+
+/** The days a closed period covered: its own end is kept, so a later payday change can't reshape it. */
+export function closeCycle(data: AppData, c: CycleClose): Cycle {
+  const end = c.end ?? cycleFor(c.start, data.settings.payday).end
+  return effectiveCycle(data, { start: c.start, end, days: diffDays(c.start, end) + 1 })
+}
+
+/**
+ * What was left from a closed period. The budget is frozen when the period closes, so a later
+ * salary change doesn't rewrite it, but spending is read live: a spend added to that period
+ * afterwards still counts, and changes what was carried or saved.
+ */
+export function closeLeftover(data: AppData, c: CycleClose): number {
+  if (c.spendable === undefined) return c.leftover
+  const cyc = closeCycle(data, c)
+  return c.spendable - spentBetween(data, cyc.start, cyc.end)
+}
+
 export function cycleLeftover(data: AppData, cycle: Cycle): number {
   const b = breakdown(data, cycle)
   const eff = effectiveCycle(data, cycle)
-  const spent = budgetExpenses(data).filter((e) => e.date >= eff.start && e.date <= eff.end).reduce((s, e) => s + e.amount, 0)
-  return b.spendable - spent
+  return b.spendable - spentBetween(data, eff.start, eff.end)
+}
+
+function closeFor(data: AppData, cycle: Cycle, choice: CycleClose['choice']): CycleClose {
+  const spendable = breakdown(data, cycle).spendable
+  const eff = effectiveCycle(data, cycle)
+  return { start: cycle.start, end: cycle.end, spendable, leftover: spendable - spentBetween(data, eff.start, eff.end), choice }
 }
 
 /** Closes every finished period in order, so each one's carry-over feeds the next. */
 export function closeAll(data: AppData, today: string, choice?: 'savings' | 'carry' | 'history'): AppData {
   let next = data
   for (const p of pendingCloses(data, today)) {
-    const leftover = cycleLeftover(next, p.cycle)
     const pick = choice ?? (next.settings.rollover === 'ask' ? 'carry' : next.settings.rollover)
-    next = { ...next, closes: [...next.closes, { start: p.cycle.start, leftover, choice: pick }] }
+    next = { ...next, closes: [...next.closes, closeFor(next, p.cycle, pick)] }
+  }
+  return next
+}
+
+/** Closes saved before budgets were frozen: freeze them now, keeping the leftover they showed. */
+export function freezeCloses(data: AppData): AppData {
+  if (data.closes.every((c) => c.spendable !== undefined && c.end)) return data
+  const closes = data.closes.map((c) => {
+    if (c.spendable !== undefined && c.end) return c
+    const end = c.end ?? cycleFor(c.start, data.settings.payday).end
+    const cyc = closeCycle(data, { ...c, end })
+    return { ...c, end, spendable: c.spendable ?? c.leftover + spentBetween(data, cyc.start, cyc.end) }
+  })
+  return { ...data, closes }
+}
+
+/**
+ * Payday moved, so the periods moved. Months you already closed keep their own dates and money.
+ * The new-shape periods before today are marked closed without asking (they never really ended),
+ * months before you joined become history again, and money that was carrying into this month
+ * still does.
+ */
+export function changePayday(data: AppData, payday: number, today: string): AppData {
+  if (payday === data.settings.payday) return data
+  const frozen = freezeCloses(data)
+  const oldPrev = previousCycle(cycleFor(today, frozen.settings.payday), frozen.settings.payday)
+  const oldCarry = frozen.closes.find((c) => c.start === oldPrev.start && c.choice === 'carry')
+  const carryOver = oldCarry ? closeLeftover(frozen, oldCarry) : 0
+  let next: AppData = { ...frozen, settings: { ...frozen.settings, payday }, closes: frozen.closes.filter((c) => c.choice !== 'history' && c.choice !== 'closed') }
+  next = fillHistory(next, today)
+  const prev = previousCycle(cycleFor(today, payday), payday)
+  for (const p of pendingCloses(next, today)) {
+    const c = closeFor(next, p.cycle, 'closed')
+    next = { ...next, closes: [...next.closes, p.cycle.start === prev.start && carryOver ? { ...c, carryOver } : c] }
   }
   return next
 }
@@ -309,10 +370,11 @@ export function insights(data: AppData, s: Snapshot, fmt: (n: number) => string)
   }
 
   const cats = categoryTotals(data.expenses, cycle.start, cycle.end)
-  if (cats.length && s.spentCycle > 0) {
+  const catSum = cats.reduce((a, c) => a + c.total, 0)
+  if (cats.length && catSum > 0) {
     const top = cats[0]
     const label = CATEGORIES.find((c) => c.id === top.id)?.label ?? 'Other'
-    const pct = Math.round((top.total / s.spentCycle) * 100)
+    const pct = Math.round((top.total / catSum) * 100)
     out.push({ id: 'top', icon: 'tag', tone: 'neutral', title: `${label} leads`, body: `${pct}% of this month's spending went on ${label.toLowerCase()}: ${fmt(top.total)} across ${top.count} ${top.count === 1 ? 'spend' : 'spends'}.` })
   }
 
@@ -334,9 +396,11 @@ export function insights(data: AppData, s: Snapshot, fmt: (n: number) => string)
   }
 
   const prev = previousCycle(cycle, data.settings.payday)
-  const prevExp = data.expenses.filter((e) => e.date >= prev.start && e.date <= prev.end)
-  if (prevExp.length && s.daysElapsed >= 3) {
-    const prevAvg = prevExp.reduce((a, e) => a + e.amount, 0) / prev.days
+  // Last month counted from its first logged day, so a part month isn't averaged over days you weren't here.
+  const prevEff = effectiveCycle(data, prev)
+  const prevExp = budgetExpenses(data).filter((e) => e.date >= prevEff.start && e.date <= prevEff.end)
+  if (prevExp.length && s.daysElapsed >= 3 && prevEff.start <= prevEff.end && prev.end >= data.startedOn) {
+    const prevAvg = prevExp.reduce((a, e) => a + e.amount, 0) / prevEff.days
     const diff = s.avgDaily - prevAvg
     if (Math.abs(diff) > 1) {
       out.push(
@@ -406,7 +470,8 @@ export function recentNotes(expenses: Expense[], categoryId: Expense['category']
  * they show in Insights but are never carried into the current month or counted as saved.
  */
 export function absorbHistory(data: AppData, today: string): AppData {
-  const earliest = data.expenses.reduce<string | null>((a, e) => (!a || e.date < a ? e.date : a), null)
+  // Only imported lines move the start back: a spend typed in for an old date is just a late entry.
+  const earliest = data.expenses.filter((e) => e.source === 'import').reduce<string | null>((a, e) => (!a || e.date < a ? e.date : a), null)
   if (!earliest || earliest >= data.startedOn) return data
   const joinedOn = data.joinedOn ?? data.startedOn
   return fillHistory({ ...data, startedOn: earliest, joinedOn }, today)
@@ -419,21 +484,18 @@ function fillHistory(data: AppData, today: string): AppData {
   let next = data
   for (const p of pendingCloses(next, today)) {
     if (p.cycle.start >= joinedCycle) continue
-    next = { ...next, closes: [...next.closes, { start: p.cycle.start, leftover: cycleLeftover(next, p.cycle), choice: 'history' }] }
+    next = { ...next, closes: [...next.closes, closeFor(next, p.cycle, 'history')] }
   }
   return next
 }
 
-/** After payday changes, the periods move: redo the history months so none are stale or missing. */
-export function rebuildHistory(data: AppData, today: string): AppData {
-  if (!data.joinedOn) return data
-  return fillHistory({ ...data, closes: data.closes.filter((c) => c.choice !== 'history') }, today)
-}
-
 /** Undo absorbHistory once imported spends are removed. */
-export function releaseHistory(data: AppData): AppData {
+export function releaseHistory(data: AppData, today: string): AppData {
   if (!data.joinedOn) return data
-  const earliest = data.expenses.reduce<string | null>((a, e) => (!a || e.date < a ? e.date : a), null)
+  const earliest = data.expenses.filter((e) => e.source === 'import').reduce<string | null>((a, e) => (!a || e.date < a ? e.date : a), null)
   const startedOn = earliest && earliest < data.joinedOn ? earliest : data.joinedOn
-  return { ...data, startedOn, joinedOn: startedOn === data.joinedOn ? undefined : data.joinedOn, closes: data.closes.filter((c) => c.choice !== 'history' || c.start >= startedOn) }
+  const joinedOn = startedOn === data.joinedOn ? undefined : data.joinedOn
+  const first = cycleFor(startedOn, data.settings.payday).start
+  const closes = data.closes.filter((c) => c.choice !== 'history' || c.start >= first)
+  return fillHistory({ ...data, startedOn, joinedOn, closes }, today)
 }

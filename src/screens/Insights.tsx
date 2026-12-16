@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
-import { breakdown, categoryTotals, dayStatuses, effectiveCycle, insights, spentByDay, type DayStatus, type Insight } from '../lib/budget'
+import { breakdown, categoryTotals, closeCycle, closeLeftover, dayStatuses, effectiveCycle, insights, spentByDay, type DayStatus, type Insight } from '../lib/budget'
 import { budgetExpenses } from '../lib/splits'
 import { category } from '../lib/categories'
 import { merchant } from '../lib/merchants'
@@ -8,7 +8,7 @@ import { MerchantLogo } from '../components/Merchant'
 import { addDays, cycleFor, eachDay, fmtDayMonth, fmtWeekday, fmtWeekdayLong, fromISO, previousCycle } from '../lib/dates'
 import { Icon, type IconName } from '../components/Icon'
 import { CategoryTile, EmptyState, Group, Money, NavHeader, Row, Section, Segmented, Tile } from '../components/ui'
-import type { AppData, CategoryId, Cycle, Expense } from '../lib/types'
+import type { AppData, CategoryId, Cycle, CycleClose, Expense } from '../lib/types'
 
 const INSIGHT_ICON: Record<Insight['icon'], IconName> = { trend: 'trend', calendar: 'calendar', flame: 'flame', tag: 'tag', arrow: 'arrow', star: 'star' }
 const TONE: Record<Insight['tone'], string> = { good: 'var(--green)', warn: 'var(--orange)', neutral: 'var(--blue)' }
@@ -142,28 +142,31 @@ export function Insights() {
 
       {data.expenses.length >= 10 && <WhenYouSpend expenses={data.expenses} today={today} />}
 
-      {data.closes.length > 0 && (
+      {data.closes.some((c) => c.choice !== 'closed') && (
         <Section title="Past Months">
           <Group>
-            {[...data.closes].reverse().map((c) => (
+            {[...data.closes].filter((c) => c.choice !== 'closed').sort((a, b) => b.start.localeCompare(a.start)).map((c) => {
+              const left = closeLeftover(data, c)
+              return (
               <Row
                 key={c.start}
-                icon={c.choice === 'history' ? <Tile icon="download" color="var(--gray)" /> : <Tile icon={c.leftover >= 0 ? 'check' : 'info'} color={c.leftover >= 0 ? 'var(--green)' : 'var(--orange)'} />}
+                icon={c.choice === 'history' ? <Tile icon="download" color="var(--gray)" /> : <Tile icon={left >= 0 ? 'check' : 'info'} color={left >= 0 ? 'var(--green)' : 'var(--orange)'} />}
                 title={`From ${fmtDayMonth(c.start)}`}
-                subtitle={c.choice === 'history' ? 'Spent · from your imported statement' : c.choice === 'savings' ? (c.leftover >= 0 ? 'Added to savings' : 'Covered from savings') : 'Carried into the next month'}
+                subtitle={c.choice === 'history' ? 'Spent · from your imported statement' : c.choice === 'savings' ? (left >= 0 ? 'Added to savings' : 'Covered from savings') : 'Carried into the next month'}
                 value={
                   c.choice === 'history' ? (
                     // Imported months weren't planned in GetSpare: show what was spent, not a leftover against today's plan.
-                    <span>{fmt(spentIn(data, c.start))}</span>
+                    <span>{fmt(spentIn(data, c))}</span>
                   ) : (
-                    <span className={c.leftover >= 0 ? 'tone-good' : 'tone-warn'}>
-                      {c.leftover >= 0 ? '+' : '−'}
-                      {fmt(Math.abs(c.leftover))}
+                    <span className={left >= 0 ? 'tone-good' : 'tone-warn'}>
+                      {left >= 0 ? '+' : '−'}
+                      {fmt(Math.abs(left))}
                     </span>
                   )
                 }
               />
-            ))}
+              )
+            })}
           </Group>
         </Section>
       )}
@@ -171,9 +174,9 @@ export function Insights() {
   )
 }
 
-/** Everything spent in the pay period that starts on `start`. */
-function spentIn(data: AppData, start: string): number {
-  const c = cycleFor(start, data.settings.payday)
+/** Everything spent in a closed pay period. */
+function spentIn(data: AppData, close: CycleClose): number {
+  const c = closeCycle(data, close)
   return data.expenses.filter((e) => e.date >= c.start && e.date <= c.end).reduce((a, e) => a + e.amount, 0)
 }
 
@@ -278,8 +281,8 @@ function SavedCard({ data }: { data: AppData }) {
   const { fmt, snap } = useStore()
   const perMonth = snap.breakdown.saving
   // Imported months weren't planned in GetSpare, so they don't count as set aside.
-  const periods = data.closes.filter((c) => c.choice !== 'history').length + 1
-  const leftovers = data.closes.filter((c) => c.choice === 'savings').reduce((a, c) => a + c.leftover, 0)
+  const periods = data.closes.filter((c) => c.choice === 'savings' || c.choice === 'carry').length + 1
+  const leftovers = data.closes.filter((c) => c.choice === 'savings').reduce((a, c) => a + closeLeftover(data, c), 0)
   const total = perMonth * periods + leftovers
   if (total <= 0) return null
   return (

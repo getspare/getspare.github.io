@@ -5,7 +5,7 @@
  */
 import type { AppData, CategoryId, Challenge, Expense } from './types'
 import type { Snapshot } from './budget'
-import { addDays, diffDays, fromISO, fmtWeekdayLong } from './dates'
+import { addDays, countDueDays, diffDays, fromISO, fmtWeekdayLong, nthDueDay } from './dates'
 import { merchant, MERCHANTS, type Merchant } from './merchants'
 import { category } from './categories'
 
@@ -549,33 +549,13 @@ export function debtFree(data: AppData, today: string): DebtFree[] {
     if (p.kind !== 'credit' || !p.total) continue
     const asOf = p.asOf ?? today
     const base = Math.min(p.paid ?? 0, p.total)
-    const passed = p.dueDay ? countDue(p.dueDay, asOf, today) : 0
+    const passed = p.dueDay ? countDueDays(p.dueDay, asOf, today) : 0
     const left = Math.max(0, p.total - base - passed)
     if (left === 0) continue
-    const last = p.dueDay ? nthDue(p.dueDay, asOf, p.total - base) : null
+    const last = p.dueDay ? nthDueDay(p.dueDay, asOf, p.total - base) : null
     out.push({ name: p.name, amount: p.amount, left, last, months: last ? Math.max(0, Math.round(diffDays(today, last) / 30.4)) : null })
   }
   return out.sort((a, b) => (a.last ?? '9') < (b.last ?? '9') ? -1 : 1)
-}
-
-// Local copies to avoid a cycle with budget.ts helpers.
-function countDue(dueDay: number, after: string, upTo: string): number {
-  let n = 0
-  for (let d = addDays(after, 1); d <= upTo; d = addDays(d, 1)) {
-    const dt = fromISO(d)
-    const dim = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate()
-    if (dt.getDate() === Math.min(dueDay, dim)) n++
-  }
-  return n
-}
-function nthDue(dueDay: number, after: string, n: number): string {
-  let found = 0
-  for (let d = addDays(after, 1), guard = 0; guard < 2000; d = addDays(d, 1), guard++) {
-    const dt = fromISO(d)
-    const dim = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate()
-    if (dt.getDate() === Math.min(dueDay, dim) && ++found === n) return d
-  }
-  return after
 }
 
 /* ---------- Challenges ---------- */

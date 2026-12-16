@@ -76,9 +76,19 @@ export type Appearance = 'system' | 'light' | 'dark'
 export interface CycleClose {
   /** Start date of the cycle that was closed */
   start: string
+  /** Last day of the closed period, kept so a later payday change can't reshape it */
+  end?: string
+  /** Leftover when it closed; the live value comes from closeLeftover */
   leftover: number
-  /** history: a month that came from an imported statement; never carried over or counted as saved */
-  choice: 'savings' | 'carry' | 'history'
+  /** The budget for that period, frozen when it closed */
+  spendable?: number
+  /**
+   * history: a month from an imported statement; never carried over or counted as saved.
+   * closed: a period cut short by a payday change; neither carried nor saved.
+   */
+  choice: 'savings' | 'carry' | 'history' | 'closed'
+  /** On a closed period: money that was carrying into the month you were in when payday changed */
+  carryOver?: number
 }
 
 export interface Settings {

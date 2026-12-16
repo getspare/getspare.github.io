@@ -133,10 +133,10 @@ function parseCsv(text: string): string[][] {
 const has = (h: string, ...words: string[]) => words.some((w) => h.includes(w))
 
 /** Works out which column is which from the header row, then reads every line under it. */
-function fromRows(rows: unknown[][]): RawTxn[] {
+export function fromRows(rows: unknown[][]): RawTxn[] {
   const text = (v: unknown) => (v == null ? '' : v instanceof Date ? toISO(v) : String(v)).trim()
   let headerAt = -1
-  let cols = { date: -1, desc: [] as number[], debit: -1, credit: -1, amount: -1, type: -1, time: -1 }
+  let cols = { date: -1, desc: [] as number[], debit: -1, credit: -1, amount: -1, type: -1, status: -1, time: -1 }
 
   for (let r = 0; r < Math.min(rows.length, 60); r++) {
     const h = rows[r].map((c) => text(c).toLowerCase())
@@ -153,7 +153,8 @@ function fromRows(rows: unknown[][]): RawTxn[] {
         debit,
         credit,
         amount: debit >= 0 ? -1 : amount,
-        type: h.findIndex((x) => x === 'type' || has(x, 'dr/cr', 'cr/dr', 'debit/credit', 'transaction type', 'status')),
+        type: h.findIndex((x) => x === 'type' || has(x, 'dr/cr', 'cr/dr', 'debit/credit', 'transaction type')),
+        status: h.findIndex((x) => has(x, 'status')),
         time: h.findIndex((x) => has(x, 'time') && !has(x, 'date')),
       }
       break
@@ -161,8 +162,15 @@ function fromRows(rows: unknown[][]): RawTxn[] {
   }
   if (headerAt < 0) throw new Unreadable("Couldn't find the date and amount columns.")
 
+  // One signed amount column with no type: minus is money out, plus is money in, but only when the
+  // file uses both signs. A file of only positive numbers is a list of spends.
+  const body = rows.slice(headerAt + 1)
+  const signed = cols.amount >= 0 && cols.type < 0 && body.some((r) => (toAmount(r[cols.amount]) ?? 0) < 0) && body.some((r) => (toAmount(r[cols.amount]) ?? 0) > 0)
+  const CR = /^(cr|c|credit|credited|received|refund|deposit|in)\b|\bcr\.?$/
+  const DR = /^(dr|d|debit|debited|paid|sent|withdrawal|out)\b|\bdr\.?$/
+
   const out: RawTxn[] = []
-  for (const row of rows.slice(headerAt + 1)) {
+  for (const row of body) {
     const date = cellDate(row[cols.date])
     if (!date) continue
     const description = cols.desc.map((i) => text(row[i])).filter(Boolean).join(' ') || text(row.find((c, i) => i !== cols.date && typeof c === 'string' && /[a-z]{3}/i.test(c)))
@@ -181,11 +189,12 @@ function fromRows(rows: unknown[][]): RawTxn[] {
       const a = toAmount(row[cols.amount])
       if (a == null || a === 0) continue
       amount = Math.abs(a)
-      const marked = typeText || text(row[cols.amount]).toLowerCase()
-      type = has(marked, 'cr', 'credit', 'received', 'refund') && !has(marked, 'debit') ? 'credit' : a < 0 || has(marked, 'dr', 'debit', 'paid', 'sent') ? 'debit' : 'debit'
+      const marked = typeText || text(row[cols.amount]).toLowerCase().replace(/[\d,.₹\s-]+/g, ' ').trim()
+      type = CR.test(marked) ? 'credit' : DR.test(marked) ? 'debit' : signed && a > 0 ? 'credit' : 'debit'
     }
     if (!amount) continue
-    if (has(typeText, 'fail', 'declin', 'pending', 'revers')) continue
+    const status = cols.status >= 0 ? text(row[cols.status]).toLowerCase() : typeText
+    if (has(status, 'fail', 'declin', 'pending', 'revers', 'cancel')) continue
     out.push({ date, time: findTime(cols.time >= 0 ? text(row[cols.time]) : text(row[cols.date])), amount, type, description })
   }
   return out
@@ -240,7 +249,7 @@ async function pdfLines(file: File, password?: string): Promise<string[]> {
 const MONEY = /(?:₹|rs\.?\s?|inr\s?)\s?-?\d[\d,]*(?:\.\d{1,2})?|-?\b\d{1,3}(?:,\d{2,3})+(?:\.\d{2})\b|-?\b\d+\.\d{2}\b/gi
 
 /** Splits statement text into one block per transaction (each starts with a date) and reads each block. */
-function fromLines(lines: string[]): ParseResult {
+export function fromLines(lines: string[]): ParseResult {
   const all = lines.join('\n')
   // Google Pay style: lines that say who was paid. Transaction IDs are optional (some exports and lists leave them out).
   const gpay = (all.match(/paid\s+to|received\s+from|self\s+transfer\s+to/gi) ?? []).length >= 3
@@ -254,12 +263,20 @@ function fromLines(lines: string[]): ParseResult {
   }
 
   const out: RawTxn[] = []
-  let prevBalance: number | null = null
+  // The opening balance (often in the header, above the first dated line) tells the first line's direction.
+  const opening = lines.find((l) => /opening balance/i.test(l))
+  const openNums = opening ? [...opening.matchAll(MONEY)].map((m) => toAmount(m[0])).filter((n): n is number => n != null) : []
+  let prevBalance: number | null = openNums.length ? openNums[openNums.length - 1] : null
   for (const b of blocks) {
     const text = b.join('  ')
     const date = findDate(text)
     if (!date) continue
-    if (/opening balance|closing balance|statement period|page \d+ of/i.test(text) && !/paid to|received from|upi/i.test(text)) continue
+    if (/opening balance|closing balance|statement period|page \d+ of/i.test(text) && !/paid to|received from|upi/i.test(text)) {
+      // The opening balance tells the first line's direction.
+      const ob = /opening balance/i.test(text) ? [...text.matchAll(MONEY)].map((m) => toAmount(m[0])).filter((n): n is number => n != null).pop() : undefined
+      if (ob != null && prevBalance == null) prevBalance = ob
+      continue
+    }
     const monies = [...text.slice(date.index + 6).matchAll(MONEY)].map((m) => m[0])
     if (!monies.length) continue
 
@@ -282,13 +299,24 @@ function fromLines(lines: string[]): ParseResult {
     // Bank statement: the last number is usually the running balance; its change tells debit from credit.
     const nums = monies.map((m) => toAmount(m)).filter((n): n is number => n != null)
     if (!nums.length) continue
-    const explicit = /\b(dr|debit|withdrawal)\b/i.test(text) ? 'debit' : /\b(cr|credit|deposit)\b/i.test(text) ? 'credit' : null
+    // Dr/Cr only counts right next to an amount: "CREDIT CARD PAYMENT" in a narration is not a direction.
+    // A Dr/Cr after the last number belongs to the running balance, so it's left out.
+    const found = [...text.matchAll(MONEY)]
+    const head = found.length >= 2 ? text.slice(0, found[found.length - 1].index) : text
+    const explicit = /\d\s*\(?dr\b\)?|\bdr\.?\s*(?:₹|rs|inr)?\s*\d/i.test(head) ? 'debit' : /\d\s*\(?cr\b\)?|\bcr\.?\s*(?:₹|rs|inr)?\s*\d/i.test(head) ? 'credit' : null
     let amount = Math.abs(nums[0])
     let type: RawTxn['type'] = explicit ?? 'debit'
     if (nums.length >= 2) {
       const balance = nums[nums.length - 1]
       amount = Math.abs(nums[nums.length - 2])
-      if (prevBalance != null && !explicit) type = balance < prevBalance - 0.001 ? 'debit' : 'credit'
+      if (prevBalance != null) {
+        const diff = Math.abs(balance - prevBalance)
+        // When the balance moved by one of the amounts on the line, that's the amount and its direction.
+        if (nums.slice(0, -1).some((n) => Math.abs(Math.abs(n) - diff) < 0.01)) {
+          amount = diff
+          type = balance < prevBalance ? 'debit' : 'credit'
+        } else if (!explicit) type = balance < prevBalance - 0.001 ? 'debit' : 'credit'
+      }
       prevBalance = balance
     }
     if (!amount) continue

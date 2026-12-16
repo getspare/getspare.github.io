@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AppData, Challenge, Expense, OneOff, PlanItem, Routine, Settings, Split } from './types'
 import { todayISO } from './dates'
-import { absorbHistory, closeAll, pendingCloses, rebuildHistory, releaseHistory, snapshot, type Snapshot } from './budget'
+import { absorbHistory, changePayday, closeAll, freezeCloses, pendingCloses, releaseHistory, snapshot, type Snapshot } from './budget'
 import { money, uid } from './format'
 
 import { sampleData } from './sample'
@@ -49,7 +49,7 @@ function load(): AppData {
     const parsed = JSON.parse(raw) as AppData
     const base = emptyData()
     // Statements imported before this fix: let their history count everywhere.
-    return absorbHistory({ ...base, ...parsed, splits: parsed.splits ?? [], settings: { ...base.settings, ...parsed.settings } }, todayISO())
+    return freezeCloses(absorbHistory({ ...base, ...parsed, splits: parsed.splits ?? [], settings: { ...base.settings, ...parsed.settings } }, todayISO()))
   } catch {
     return emptyData()
   }
@@ -147,7 +147,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setRoutines: (list) => setData((d) => ({ ...d, routines: list })),
     removeImported: () => {
       const n = data.expenses.filter((e) => e.source === 'import').length
-      setData((d) => releaseHistory({ ...d, expenses: d.expenses.filter((e) => e.source !== 'import') }))
+      setData((d) => releaseHistory({ ...d, expenses: d.expenses.filter((e) => e.source !== 'import') }, today))
       return n
     },
     savePlanItem: (p) =>
@@ -172,8 +172,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     deleteSplit: (id) => setData((d) => ({ ...d, splits: d.splits.filter((x) => x.id !== id) })),
     updateSettings: (s) =>
       setData((d) => {
-        const next = { ...d, settings: { ...d.settings, ...s } }
-        return s.payday != null && s.payday !== d.settings.payday ? rebuildHistory(next, today) : next
+        const moved = s.payday != null && s.payday !== d.settings.payday ? changePayday(d, s.payday, today) : d
+        return { ...moved, settings: { ...moved.settings, ...s } }
       }),
     finishOnboarding: (settings, plan, splits) =>
       setData((d) => ({

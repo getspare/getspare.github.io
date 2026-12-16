@@ -50,7 +50,7 @@ const ALIASES: [RegExp, string][] = [
   [/INNOVATIVE\s*RETAIL|BIGBASKET|BB\s*NOW|SUPERMARKET\s*GROCERY\s*SUPPLIES/, 'bigbasket'],
   [/ROPPEN|RAPIDO/, 'rapido'],
   [/ANI\s*TECHNOLOGIES|\bOLA\s*(CABS|MONEY)?\b|OLACABS/, 'ola'],
-  [/UBER/, 'uber'],
+  [/\bUBER(?:\b|INDIA|TRIP|EATS)/, 'uber'],
   [/AMAZON\s*NOW/, 'amazonnow'],
   [/AMAZON|AMZN/, 'amazon'],
   [/FLIPKART/, 'flipkart'],
@@ -59,12 +59,12 @@ const ALIASES: [RegExp, string][] = [
   [/MEESHO|FASHNEAR/, 'meesho'],
   [/NYKAA|FSN\s*E.?COMMERCE/, 'nykaa'],
   [/BIGTREE|BOOKMYSHOW/, 'bookmyshow'],
-  [/PVR|INOX/, 'pvr'],
+  [/\bPVR\b|\bINOX\b/, 'pvr'],
   [/NETFLIX/, 'netflix'],
   [/SPOTIFY/, 'spotify'],
   [/YOUTUBE|GOOGLE\s*\*?YOUTUBE/, 'youtube'],
   [/HOTSTAR|JIOHOTSTAR|NOVI\s*DIGITAL/, 'hotstar'],
-  [/BHARTI\s*AIRTEL|AIRTEL/, 'airtel'],
+  [/BHARTI\s*AIRTEL|\bAIRTEL\b/, 'airtel'],
   [/RELIANCE\s*JIO|\bJIO\b/, 'jio'],
   [/VODAFONE|\bVI\s*PREPAID|VODAFONEIDEA/, 'vi'],
   [/JUBILANT|DOMINO/, 'dominos'],
@@ -73,9 +73,9 @@ const ALIASES: [RegExp, string][] = [
   [/STARBUCKS|TATA\s*STARBUCKS/, 'starbucks'],
   [/BURGER\s*KING/, 'burgerking'],
   [/IRCTC/, 'irctc'],
-  [/MAKEMYTRIP|MMT/, 'makemytrip'],
+  [/MAKEMYTRIP|\bMMT\b/, 'makemytrip'],
   [/REDBUS/, 'redbus'],
-  [/INDIGO|INTERGLOBE/, 'indigo'],
+  [/\bINDIGO\b|INTERGLOBE/, 'indigo'],
   [/AIR\s*INDIA/, 'airindia'],
   [/INDIAN\s*OIL|IOCL/, 'indianoil'],
   [/HPCL|HINDUSTAN\s*PETROLEUM/, 'hp'],
@@ -89,34 +89,37 @@ const ALIASES: [RegExp, string][] = [
   [/DECATHLON/, 'decathlon'],
   [/LENSKART/, 'lenskart'],
   [/\bH\s*&\s*M\b|\bH AND M\b|HENNES/, 'hm'],
-  [/ZARA/, 'zara'],
+  [/\bZARA\b/, 'zara'],
   [/UNIQLO/, 'uniqlo'],
-  [/IKEA/, 'ikea'],
+  [/\bIKEA\b/, 'ikea'],
   [/CROMA|INFINITI\s*RETAIL/, 'croma'],
 ]
 
 /** Plain words that point to a category when the brand isn't known. */
 const KEYWORDS: [RegExp, CategoryId][] = [
-  [/RESTAURANT|CAFE|COFFEE|FOOD|BIRYANI|DHABA|BAKERY|PIZZA|KITCHEN|TIFFIN|CANTEEN|SWEETS|JUICE|CHAI|TEA\b/, 'food'],
-  [/MART|KIRANA|GROCER|SUPERMARKET|PROVISION|VEGETABLE|FRUIT|DAIRY|MILK|MEAT|CHICKEN/, 'groceries'],
-  [/FUEL|PETROL|DIESEL|FILLING|METRO|PARKING|FASTAG|TOLL|AUTO|CAB|TAXI/, 'transport'],
-  [/PHARMA|MEDICAL|CHEMIST|HOSPITAL|CLINIC|DIAGNOSTIC|LAB\b|DENTAL|HEALTH/, 'health'],
-  [/ELECTRICITY|POWER|BESCOM|MSEDCL|TATA\s*POWER|ADANI\s*ELEC|GAS\b|WATER\s*BILL|RECHARGE|BROADBAND|FIBERNET|DTH|POSTPAID|PREPAID|INSURANCE|LIC\b/, 'bills'],
+  [/RESTAURANT|\bCAFE|COFFEE|\bFOODS?\b|BIRYANI|DHABA|BAKERY|BAKERS|PIZZA|KITCHEN|TIFFIN|CANTEEN|SWEETS|JUICE|\bCHAI\b|\bTEA\b/, 'food'],
+  [/MART\b|KIRANA|GROCER|SUPERMARKET|PROVISION|VEGETABLE|\bFRUITS?\b|DAIRY|\bMILK|\bMEAT|CHICKEN/, 'groceries'],
+  [/\bFUELS?\b|PETROL|DIESEL|FILLING\s*STATION|\bMETRO\b|PARKING|FASTAG|\bTOLL\b|\bAUTO\b|\bCABS?\b|\bTAXI/, 'transport'],
+  [/PHARMA|MEDICAL|CHEMIST|HOSPITAL|CLINIC|DIAGNOSTIC|\bLABS?\b|DENTAL|HEALTH/, 'health'],
+  [/ELECTRICITY|\bPOWER\b|BESCOM|MSEDCL|ADANI\s*ELEC|\bGAS\b|WATER\s*BILL|RECHARGE|BROADBAND|FIBERNET|\bDTH\b|POSTPAID|PREPAID|INSURANCE|\bLIC\b/, 'bills'],
   [/HOTEL|RESORT|OYO|AIRBNB|AIRLINE|AIRWAYS|RAILWAY|TRAVEL|TOURS|HOLIDAY/, 'travel'],
-  [/MOVIE|CINEMA|GAMING|GAMES|CLUB|PUB|BAR\b|LOUNGE|EVENT|TICKET/, 'fun'],
-  [/FASHION|APPAREL|CLOTH|FOOTWEAR|SHOES|ELECTRONIC|MOBILE|STORE|SHOP|RETAIL|LIFESTYLE/, 'shopping'],
-  [/GIFT|FLOWER|FNP/, 'gifts'],
+  [/MOVIE|CINEMA|GAMING|\bGAMES\b|\bCLUB\b|\bPUB\b|\bBAR\b|LOUNGE|\bEVENTS?\b|TICKET/, 'fun'],
+  [/FASHION|APPAREL|CLOTH|FOOTWEAR|\bSHOES\b|ELECTRONIC|\bMOBILES?\b|\bSTORES?\b|\bSHOPP?E?\b|\bSHOPPING\b|RETAIL|LIFESTYLE/, 'shopping'],
+  [/\bGIFTS?\b|FLOWER|\bFNP\b/, 'gifts'],
 ]
 
 const SKIP: [RegExp, string][] = [
   [/\bSELF\b|OWN\s*A\/?C|TO\s*SELF|SELF\s*TRANSFER|SWEEP/, 'Transfer between your own accounts'],
-  [/ZERODHA|GROWW|UPSTOX|KUVERA|COIN\b|MUTUAL\s*FUND|\bMF\b|\bSIP\b|\bPPF\b|\bNPS\b|RD\s*INST|FIXED\s*DEP|\bFD\b|SMALLCASE|INDMONEY/, 'Investment: part of your savings'],
+  [/ZERODHA|GROWW|UPSTOX|KUVERA|\bCOIN\b|MUTUAL\s*FUND|\bMF\b|\bSIP\b|\bPPF\b|\bNPS\b|\bRD\s*INST|FIXED\s*DEP|\bFD\b|SMALLCASE|INDMONEY/, 'Investment: part of your savings'],
 ]
 
 /** Repayments of credit you took elsewhere. Planned ones are cut out; unplanned ones count as spending. */
 const CREDIT_BILL = /CREDIT\s*CARD|CC\s*(BILL|PAYMENT)|CARD\s*BILL|\bCRED\b|CRED\s*CLUB|AUTOPAY.*CARD|PAY\s*LATER|PAYLATER|LAZYPAY|\bSIMPL\b|POSTPE|\bEMI\b|LOAN/
 
 const normal = (s: string) => ` ${s.toUpperCase().replace(/[^A-Z0-9&]+/g, ' ').replace(/\s+/g, ' ').trim()} `
+
+/** For brand and word matching: drop the bank part of UPI IDs ("98…@airtel", "name@jio"), which names the bank, not the shop. */
+const forWords = (s: string) => normal(s.replace(/@[a-z0-9.\-]+/gi, ' '))
 
 /** A readable name from a statement line: "UPI/DR/4123/ZOMATO LTD/YESB/…" → "Zomato Ltd". */
 export function cleanName(description: string): string {
@@ -168,14 +171,15 @@ export function classify(txns: RawTxn[], data: AppData): ImportRow[] {
   const planFor = (text: string) =>
     plan.find((p) => (p.payee ?? '').split(',').some((w) => hasPhrase(text, w))) ?? plan.find((p) => p.name.trim().split(/\s+/).length >= 2 && hasPhrase(text, p.name))
 
-  return txns.map((t, i) => {
+  const rows: ImportRow[] = txns.map((t, i) => {
     const text = normal(t.description)
+    const words = forWords(t.description)
     const base = { key: `${t.date}-${i}-${Math.round(t.amount * 100)}`, date: t.date, time: t.time, amount: Math.round(t.amount * 100) / 100 }
     const name0 = cleanName(t.description)
 
     if (t.type === 'credit') return { ...base, name: name0, category: 'other' as CategoryId, include: false, reason: 'Money in, not a spend' }
     if (t.type === 'transfer') return { ...base, name: name0, category: 'other' as CategoryId, include: false, reason: 'Transfer between your own accounts' }
-    for (const [re, reason] of SKIP) if (re.test(text)) return { ...base, name: name0, category: 'other' as CategoryId, include: false, reason }
+    for (const [re, reason] of SKIP) if (re.test(words)) return { ...base, name: name0, category: 'other' as CategoryId, include: false, reason }
 
     // 1. Something already in your plan: rent to your landlords, home to your family, a Pay Later bill…
     const toPlan = planFor(text)
@@ -193,13 +197,13 @@ export function classify(txns: RawTxn[], data: AppData): ImportRow[] {
       return { ...base, name: `Paid back ${friend.friend}`, category: 'friends' as CategoryId, include: true, split: friend.id, person: name0 }
     }
 
-    const known = brandFor(text)
-    const isCash = /\bATM\b|CASH\s*(WDL|WITHDRAW)|NWD\b/.test(text)
-    const shopWords = KEYWORDS.some(([re]) => re.test(text))
-    const person = !known && !shopWords && !isCash && !CREDIT_BILL.test(text) ? name0 : undefined
+    const known = brandFor(words)
+    const isCash = /\bATM\b|CASH\s*(WDL|WITHDRAW)|\bNWD\b/.test(words)
+    const shopWords = KEYWORDS.some(([re]) => re.test(words))
+    const person = !known && !shopWords && !isCash && !CREDIT_BILL.test(words) ? name0 : undefined
 
     // 3. A card or Pay Later repayment that isn't in your plan: it's real spending you haven't counted elsewhere.
-    if (CREDIT_BILL.test(text)) {
+    if (CREDIT_BILL.test(words)) {
       const m = findMerchant(known)
       return { ...base, name: name0, category: 'bills' as CategoryId, merchant: m && m.category === 'bills' ? m.id : undefined, include: true, reason: 'Counted as spending. If it’s a monthly bill, add it to Credits in Plan.' }
     }
@@ -212,7 +216,7 @@ export function classify(txns: RawTxn[], data: AppData): ImportRow[] {
 
     const m = findMerchant(known)
     let category: CategoryId = m?.category ?? 'other'
-    if (!m) for (const [re, c] of KEYWORDS) if (re.test(text)) {
+    if (!m) for (const [re, c] of KEYWORDS) if (re.test(words)) {
       category = c
       break
     }
@@ -226,6 +230,33 @@ export function classify(txns: RawTxn[], data: AppData): ImportRow[] {
 
     return { ...base, name, category, merchant: known, include: true, person }
   })
+  return matchRefunds(txns, rows)
+}
+
+/**
+ * A refund cancels the spend it refunds: money back from the same place, for the same amount,
+ * within two weeks. Both lines are left out, so a cancelled order costs nothing.
+ */
+function matchRefunds(txns: RawTxn[], rows: ImportRow[]): ImportRow[] {
+  const used = new Set<number>()
+  const out = rows.slice()
+  const who = (i: number) => brandFor(forWords(txns[i].description)) ?? normal(cleanName(txns[i].description)).trim()
+  txns.forEach((t, i) => {
+    if (t.type !== 'credit') return
+    const looksLikeRefund = /REFUND|REVERS|CASHBACK|RETURN/.test(normal(t.description))
+    for (let j = 0; j < txns.length; j++) {
+      const d = txns[j]
+      if (used.has(j) || d.type !== 'debit' || !out[j].include) continue
+      const gap = (Date.parse(t.date) - Date.parse(d.date)) / 86_400_000
+      if (gap < 0 || gap > 14 || Math.abs(d.amount - t.amount) > 0.5) continue
+      if (who(i) !== who(j) && !looksLikeRefund) continue
+      used.add(j)
+      out[j] = { ...out[j], include: false, reason: `Refunded on ${t.date.slice(8, 10)}/${t.date.slice(5, 7)}` }
+      out[i] = { ...out[i], reason: `Refund for ${out[j].name}` }
+      break
+    }
+  })
+  return out
 }
 
 export interface SalaryGuess {
@@ -274,4 +305,50 @@ export function markDuplicates(rows: ImportRow[], existing: Expense[]): ImportRo
     }
     return r
   })
+}
+
+export interface Recurring {
+  key: string
+  name: string
+  /** Typical amount (the median) */
+  amount: number
+  /** Usual day of the month */
+  day: number
+  months: number
+  merchant?: string
+  kind: 'fixed' | 'credit'
+  /** One of its lines, for "Who is this?" */
+  sample: number
+}
+
+/**
+ * Regular monthly payments in a statement: the same payee, about the same amount (±15%),
+ * around the same date (±4 days), in at least three different months. Already-planned lines are skipped.
+ */
+const EVERYDAY = new Set<CategoryId>(['food', 'groceries', 'transport', 'shopping'])
+
+export function findRecurring(txns: RawTxn[], rows: ImportRow[]): Recurring[] {
+  const groups = new Map<string, { i: number; month: string; day: number; amount: number }[]>()
+  rows.forEach((r, i) => {
+    if (!r.include || r.planned || r.split || txns[i].type !== 'debit') return
+    const key = r.merchant ?? normal(r.name).trim()
+    // Everyday spending (food, groceries, rides, shopping) is never a monthly bill, even when it's steady.
+    if (!key || r.name === 'Cash withdrawal' || EVERYDAY.has(r.category)) return
+    groups.set(key, [...(groups.get(key) ?? []), { i, month: r.date.slice(0, 7), day: Number(r.date.slice(8, 10)), amount: r.amount }])
+  })
+  const out: Recurring[] = []
+  for (const [key, list] of groups) {
+    const months = new Set(list.map((x) => x.month))
+    if (months.size < 3) continue
+    const amounts = list.map((x) => x.amount).sort((a, b) => a - b)
+    const median = amounts[Math.floor(amounts.length / 2)]
+    // One payment per month, close to the typical amount and date.
+    const days = list.map((x) => x.day).sort((a, b) => a - b)
+    const day = days[Math.floor(days.length / 2)]
+    const steady = [...months].filter((m) => list.some((x) => x.month === m && Math.abs(x.amount - median) <= median * 0.15 && Math.abs(x.day - day) <= 4))
+    if (steady.length < 3 || list.length > months.size * 1.5 || median < 99) continue
+    const r = rows[list[0].i]
+    out.push({ key, name: r.name, amount: Math.round(median), day, months: steady.length, merchant: r.merchant, sample: list[0].i, kind: CREDIT_BILL.test(forWords(txns[list[0].i].description)) ? 'credit' : 'fixed' })
+  }
+  return out.sort((a, b) => b.amount - a.amount)
 }

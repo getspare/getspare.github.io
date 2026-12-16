@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { parseStatement, NeedsPassword, Unreadable, type ParseResult } from '../lib/statement'
-import { classify, findSalary, markDuplicates, type ImportRow } from '../lib/categorize'
+import { classify, findRecurring, findSalary, markDuplicates, type ImportRow } from '../lib/categorize'
 import { ordinal } from '../lib/dates'
 import { CATEGORIES } from '../lib/categories'
 import { merchant } from '../lib/merchants'
@@ -41,6 +41,7 @@ export function ImportFlow({ onBack, onDone }: { onBack: () => void; onDone: () 
     })
   }, [result, data, overrides])
   const salary = useMemo(() => (result ? findSalary(result.txns, data) : null), [result, data])
+  const regular = useMemo(() => (result ? findRecurring(result.txns, rows) : []), [result, rows])
   const [range, setRange] = useState<Range>('6')
 
   const read = async (f: File, pw?: string) => {
@@ -177,6 +178,34 @@ export function ImportFlow({ onBack, onDone }: { onBack: () => void; onDone: () 
               Use the {ordinal(salary.day)}
             </button>
           </div>
+        )}
+        {regular.length > 0 && (
+          <section className="section">
+            <div className="section-head">
+              <h2>Regular Payments</h2>
+            </div>
+            <div className="group">
+              {regular.slice(0, 6).map((g) => (
+                <div key={g.key} className="row">
+                  <span className="row-body">
+                    <span className="row-title">{g.name}</span>
+                    <span className="row-sub">
+                      {fmt(g.amount)} around the {ordinal(g.day)} · {g.months} months
+                    </span>
+                  </span>
+                  {rows[g.sample]?.person && (
+                    <button type="button" className="import-who" onClick={() => setTagging(rows[g.sample])} aria-label={`Who is ${g.name}?`}>
+                      <Icon name="person" size={15} strokeWidth={2.2} />
+                    </button>
+                  )}
+                  <button type="button" className="btn-tinted import-add" onClick={() => savePlanItem({ kind: g.kind, name: g.name, amount: g.amount, dueDay: g.day, payee: g.name })}>
+                    Add to Plan
+                  </button>
+                </div>
+              ))}
+            </div>
+            <p className="section-foot">Monthly bills belong in your Plan: they’re set aside on payday instead of eating into each day.</p>
+          </section>
         )}
         <div className="pad">
           <Segmented

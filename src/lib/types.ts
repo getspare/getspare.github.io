@@ -77,7 +77,8 @@ export interface CycleClose {
   /** Start date of the cycle that was closed */
   start: string
   leftover: number
-  choice: 'savings' | 'carry'
+  /** history: a month that came from an imported statement; never carried over or counted as saved */
+  choice: 'savings' | 'carry' | 'history'
 }
 
 export interface Settings {
@@ -104,7 +105,10 @@ export interface NotifyPrefs {
 export interface AppData {
   version: 1
   onboarded: boolean
+  /** Where your history begins: the day you joined, or the earliest imported spend */
   startedOn: string
+  /** The day you joined, kept when imported history moves startedOn back */
+  joinedOn?: string
   settings: Settings
   plan: PlanItem[]
   expenses: Expense[]

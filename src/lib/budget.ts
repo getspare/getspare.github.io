@@ -255,7 +255,7 @@ export function cycleLeftover(data: AppData, cycle: Cycle): number {
 }
 
 /** Closes every finished period in order, so each one's carry-over feeds the next. */
-export function closeAll(data: AppData, today: string, choice?: 'savings' | 'carry'): AppData {
+export function closeAll(data: AppData, today: string, choice?: 'savings' | 'carry' | 'history'): AppData {
   let next = data
   for (const p of pendingCloses(data, today)) {
     const leftover = cycleLeftover(next, p.cycle)
@@ -398,4 +398,30 @@ export function recentNotes(expenses: Expense[], categoryId: Expense['category']
     seen.set(e.note, (seen.get(e.note) ?? 0) + 1)
   }
   return [...seen.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([n]) => n)
+}
+
+/**
+ * Imported statements reach back before the day you joined. History then begins at the earliest
+ * spend, so every screen counts it, and months before you joined are recorded as history:
+ * they show in Insights but are never carried into the current month or counted as saved.
+ */
+export function absorbHistory(data: AppData, today: string): AppData {
+  const earliest = data.expenses.reduce<string | null>((a, e) => (!a || e.date < a ? e.date : a), null)
+  if (!earliest || earliest >= data.startedOn) return data
+  const joinedOn = data.joinedOn ?? data.startedOn
+  const joinedCycle = cycleFor(joinedOn, data.settings.payday).start
+  let next: AppData = { ...data, startedOn: earliest, joinedOn }
+  for (const p of pendingCloses(next, today)) {
+    if (p.cycle.start >= joinedCycle) continue
+    next = { ...next, closes: [...next.closes, { start: p.cycle.start, leftover: cycleLeftover(next, p.cycle), choice: 'history' }] }
+  }
+  return next
+}
+
+/** Undo absorbHistory once imported spends are removed. */
+export function releaseHistory(data: AppData): AppData {
+  if (!data.joinedOn) return data
+  const earliest = data.expenses.reduce<string | null>((a, e) => (!a || e.date < a ? e.date : a), null)
+  const startedOn = earliest && earliest < data.joinedOn ? earliest : data.joinedOn
+  return { ...data, startedOn, joinedOn: startedOn === data.joinedOn ? undefined : data.joinedOn, closes: data.closes.filter((c) => c.choice !== 'history' || c.start >= startedOn) }
 }

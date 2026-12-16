@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AppData, Challenge, Expense, OneOff, PlanItem, Routine, Settings, Split } from './types'
 import { todayISO } from './dates'
-import { closeAll, pendingCloses, snapshot, type Snapshot } from './budget'
+import { absorbHistory, closeAll, pendingCloses, releaseHistory, snapshot, type Snapshot } from './budget'
 import { money, uid } from './format'
 
 import { sampleData } from './sample'
@@ -48,7 +48,8 @@ function load(): AppData {
     if (!raw) return sampleMode ? sampleData(todayISO()) : emptyData()
     const parsed = JSON.parse(raw) as AppData
     const base = emptyData()
-    return { ...base, ...parsed, splits: parsed.splits ?? [], settings: { ...base.settings, ...parsed.settings } }
+    // Statements imported before this fix: let their history count everywhere.
+    return absorbHistory({ ...base, ...parsed, splits: parsed.splits ?? [], settings: { ...base.settings, ...parsed.settings } }, todayISO())
   } catch {
     return emptyData()
   }
@@ -140,13 +141,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     deleteExpense: (id) => setData((d) => ({ ...d, expenses: d.expenses.filter((x) => x.id !== id) })),
     restoreExpense: (e) => setData((d) => ({ ...d, expenses: [...d.expenses, e] })),
     importExpenses: (list) => {
-      setData((d) => ({ ...d, expenses: [...d.expenses, ...list.map((e) => ({ ...e, id: uid(), source: 'import' as const }))] }))
+      setData((d) => absorbHistory({ ...d, expenses: [...d.expenses, ...list.map((e) => ({ ...e, id: uid(), source: 'import' as const }))] }, today))
       return list.length
     },
     setRoutines: (list) => setData((d) => ({ ...d, routines: list })),
     removeImported: () => {
       const n = data.expenses.filter((e) => e.source === 'import').length
-      setData((d) => ({ ...d, expenses: d.expenses.filter((e) => e.source !== 'import') }))
+      setData((d) => releaseHistory({ ...d, expenses: d.expenses.filter((e) => e.source !== 'import') }))
       return n
     },
     savePlanItem: (p) =>

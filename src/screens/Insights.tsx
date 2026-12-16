@@ -148,10 +148,20 @@ export function Insights() {
             {[...data.closes].reverse().map((c) => (
               <Row
                 key={c.start}
-                icon={<Tile icon={c.leftover >= 0 ? 'check' : 'info'} color={c.leftover >= 0 ? 'var(--green)' : 'var(--orange)'} />}
+                icon={c.choice === 'history' ? <Tile icon="download" color="var(--gray)" /> : <Tile icon={c.leftover >= 0 ? 'check' : 'info'} color={c.leftover >= 0 ? 'var(--green)' : 'var(--orange)'} />}
                 title={`From ${fmtDayMonth(c.start)}`}
-                subtitle={c.choice === 'savings' ? (c.leftover >= 0 ? 'Added to savings' : 'Covered from savings') : 'Carried into the next month'}
-                value={<span className={c.leftover >= 0 ? 'tone-good' : 'tone-warn'}>{c.leftover >= 0 ? '+' : '−'}{fmt(Math.abs(c.leftover))}</span>}
+                subtitle={c.choice === 'history' ? 'Spent · from your imported statement' : c.choice === 'savings' ? (c.leftover >= 0 ? 'Added to savings' : 'Covered from savings') : 'Carried into the next month'}
+                value={
+                  c.choice === 'history' ? (
+                    // Imported months weren't planned in GetSpare: show what was spent, not a leftover against today's plan.
+                    <span>{fmt(spentIn(data, c.start))}</span>
+                  ) : (
+                    <span className={c.leftover >= 0 ? 'tone-good' : 'tone-warn'}>
+                      {c.leftover >= 0 ? '+' : '−'}
+                      {fmt(Math.abs(c.leftover))}
+                    </span>
+                  )
+                }
               />
             ))}
           </Group>
@@ -159,6 +169,12 @@ export function Insights() {
       )}
     </div>
   )
+}
+
+/** Everything spent in the pay period that starts on `start`. */
+function spentIn(data: AppData, start: string): number {
+  const c = cycleFor(start, data.settings.payday)
+  return data.expenses.filter((e) => e.date >= c.start && e.date <= c.end).reduce((a, e) => a + e.amount, 0)
 }
 
 /** Screen Time–style bars: one per day, a dashed line for the planned amount. */
@@ -261,7 +277,8 @@ function Compare({ data, now, before }: { data: AppData; now: Period; before: Pe
 function SavedCard({ data }: { data: AppData }) {
   const { fmt, snap } = useStore()
   const perMonth = snap.breakdown.saving
-  const periods = data.closes.length + 1
+  // Imported months weren't planned in GetSpare, so they don't count as set aside.
+  const periods = data.closes.filter((c) => c.choice !== 'history').length + 1
   const leftovers = data.closes.filter((c) => c.choice === 'savings').reduce((a, c) => a + c.leftover, 0)
   const total = perMonth * periods + leftovers
   if (total <= 0) return null

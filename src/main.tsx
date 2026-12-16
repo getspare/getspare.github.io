@@ -11,5 +11,5 @@ createRoot(document.getElementById('root')!).render(
 
 // In development the worker only handles reminders, so hot reload is unaffected.
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register(import.meta.env.PROD ? '/sw.js' : '/sw.js?dev=1'))
+  window.addEventListener('load', () => navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js${import.meta.env.PROD ? '' : '?dev=1'}`))
 }

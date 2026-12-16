@@ -4,7 +4,7 @@ const CACHE = 'spare-v2'
 const DEV = new URL(self.location.href).searchParams.has('dev')
 
 self.addEventListener('install', (e) => {
-  if (!DEV) e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/index.html', '/manifest.webmanifest', '/icon-192.png'])))
+  if (!DEV) e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './manifest.webmanifest', './icon-192.png'])))
   self.skipWaiting()
 })
 
@@ -25,7 +25,7 @@ self.addEventListener('fetch', (e) => {
           if (res.ok) cache.put(request, res.clone())
           return res
         })
-        .catch(() => cached || (request.mode === 'navigate' ? cache.match('/') : undefined))
+        .catch(() => cached || (request.mode === 'navigate' ? cache.match('./') : undefined))
       return cached || fresh
     }),
   )
@@ -80,14 +80,14 @@ self.addEventListener('push', (e) => {
   }
   e.waitUntil(
     message(type).then((m) =>
-      self.registration.showNotification(m.title, { body: m.body, icon: '/icon-192.png', badge: '/favicon.svg', tag: `spare-${type}`, data: { url: '/' } }),
+      self.registration.showNotification(m.title, { body: m.body, icon: 'icon-192.png', badge: 'favicon.svg', tag: `spare-${type}`, data: { url: self.registration.scope } }),
     ),
   )
 })
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close()
-  const url = (e.notification.data && e.notification.data.url) || '/'
+  const url = (e.notification.data && e.notification.data.url) || self.registration.scope
   e.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       const open = list.find((c) => new URL(c.url).origin === self.location.origin)

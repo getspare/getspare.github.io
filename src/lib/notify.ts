@@ -48,7 +48,7 @@ export const permission = (): NotificationPermission | 'unsupported' => ('Notifi
 async function registration(): Promise<ServiceWorkerRegistration> {
   const existing = await navigator.serviceWorker.getRegistration()
   if (existing) return existing
-  return navigator.serviceWorker.register(import.meta.env.PROD ? '/sw.js' : '/sw.js?dev=1')
+  return navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js${import.meta.env.PROD ? '' : '?dev=1'}`)
 }
 
 /* ---------- Messages, written on the phone ---------- */
@@ -180,7 +180,7 @@ export async function disable() {
 export async function preview(kind: 'morning' | 'evening' | 'bills' | 'weekly', state: NotifyState) {
   const reg = await registration()
   const msg = kind === 'morning' ? state.morning.today : kind === 'bills' ? Object.values(state.bills)[0] ?? { title: 'No bills due soon', body: 'You’ll get a reminder the day before one is due.' } : state[kind]
-  await reg.showNotification(msg.title, { body: msg.body, icon: '/icon-192.png', badge: '/favicon.svg', tag: `spare-${kind}`, data: { url: '/' } })
+  await reg.showNotification(msg.title, { body: msg.body, icon: `${import.meta.env.BASE_URL}icon-192.png`, badge: `${import.meta.env.BASE_URL}favicon.svg`, tag: `spare-${kind}`, data: { url: import.meta.env.BASE_URL } })
 }
 
 /** Asks the server to send one reminder now, to check the whole path works. */

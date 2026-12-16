@@ -4004,3 +4004,195 @@ html.app-entering #root {
     transform: scale(0.96);
   }
 }
+
+/* ---------- Import a statement ---------- */
+
+.import-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 12px 28px 22px;
+}
+
+.import-intro .tile {
+  border-radius: 14px !important;
+}
+
+.import-intro h3 {
+  font-size: 22px;
+  font-weight: 700;
+  margin-top: 6px;
+}
+
+.import-intro p {
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--label-2);
+}
+
+.import-error {
+  margin: 0 20px 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--orange) 14%, transparent);
+  color: var(--orange);
+  font-size: 14px;
+  line-height: 19px;
+}
+
+.import-how {
+  margin-top: 18px;
+}
+
+.import-step {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 13px 16px;
+}
+
+.import-step + .import-step {
+  border-top: 0.5px solid var(--sep);
+}
+
+.import-step b {
+  font-weight: 600;
+}
+
+.import-step span {
+  font-size: 14px;
+  line-height: 19px;
+  color: var(--label-2);
+}
+
+.import-reading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 80px 32px;
+  text-align: center;
+}
+
+.import-reading p {
+  font-weight: 600;
+  margin-top: 10px;
+}
+
+.import-spinner {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid var(--fill-2);
+  border-top-color: var(--blue);
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.import-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.import-summary strong {
+  font: 700 24px var(--rounded);
+  letter-spacing: -0.5px;
+}
+
+.import-summary .muted {
+  font-size: 14px;
+}
+
+.import-hint {
+  padding-top: 0;
+  margin-top: -6px;
+}
+
+.import-review {
+  padding-bottom: calc(96px + var(--safe-bottom));
+}
+
+.import-row {
+  padding: 0 0 0 14px;
+  gap: 0;
+}
+
+.import-icon {
+  position: relative;
+  flex: none;
+  display: flex;
+  cursor: pointer;
+}
+
+.import-icon select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.import-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px 10px 12px;
+  text-align: left;
+  min-height: 56px;
+}
+
+.import-check {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid var(--label-3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+
+.import-check.is-on {
+  background: var(--blue);
+  border-color: var(--blue);
+}
+
+.import-row.is-off .row-title,
+.import-row.is-off .row-value {
+  color: var(--label-3);
+}
+
+.import-row.is-off .import-icon {
+  opacity: 0.45;
+}
+
+.import-bar {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 16px calc(14px + var(--safe-bottom));
+  background: linear-gradient(to top, var(--bg) 75%, transparent);
+}
+
+[data-theme='dark'] .import-bar {
+  background: linear-gradient(to top, #1c1c1e 75%, transparent);
+}
+
+.routine-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+}

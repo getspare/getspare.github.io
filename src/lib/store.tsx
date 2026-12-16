@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { AppData, Challenge, Expense, OneOff, PlanItem, Settings, Split } from './types'
+import type { AppData, Challenge, Expense, OneOff, PlanItem, Routine, Settings, Split } from './types'
 import { todayISO } from './dates'
 import { closeAll, pendingCloses, snapshot, type Snapshot } from './budget'
 import { money, uid } from './format'
@@ -84,6 +84,9 @@ interface Store {
   updateExpense: (e: Expense) => void
   deleteExpense: (id: string) => void
   restoreExpense: (e: Expense) => void
+  importExpenses: (list: Omit<Expense, 'id'>[]) => number
+  setRoutines: (list: Routine[]) => void
+  removeImported: () => number
   savePlanItem: (p: Omit<PlanItem, 'id'> & { id?: string }) => void
   deletePlanItem: (id: string) => void
   saveOneOff: (o: Omit<OneOff, 'id'> & { id?: string }) => void
@@ -136,6 +139,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     updateExpense: (e) => setData((d) => ({ ...d, expenses: d.expenses.map((x) => (x.id === e.id ? e : x)) })),
     deleteExpense: (id) => setData((d) => ({ ...d, expenses: d.expenses.filter((x) => x.id !== id) })),
     restoreExpense: (e) => setData((d) => ({ ...d, expenses: [...d.expenses, e] })),
+    importExpenses: (list) => {
+      setData((d) => ({ ...d, expenses: [...d.expenses, ...list.map((e) => ({ ...e, id: uid(), source: 'import' as const }))] }))
+      return list.length
+    },
+    setRoutines: (list) => setData((d) => ({ ...d, routines: list })),
+    removeImported: () => {
+      const n = data.expenses.filter((e) => e.source === 'import').length
+      setData((d) => ({ ...d, expenses: d.expenses.filter((e) => e.source !== 'import') }))
+      return n
+    },
     savePlanItem: (p) =>
       setData((d) => {
         if (p.id) return { ...d, plan: d.plan.map((x) => (x.id === p.id ? ({ ...x, ...p } as PlanItem) : x)) }

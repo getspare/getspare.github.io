@@ -7,6 +7,8 @@ export interface PlanItem {
   kind: PlanKind
   /** Day of month it is due or paid, 1–31. Optional. */
   dueDay?: number
+  /** Who it's paid to, as it appears on statements (e.g. a parent's or landlord's name) */
+  payee?: string
   /** Credits paid in instalments: how many in all */
   total?: number
   /** Instalments already paid as of `asOf`. Later ones count as paid once their due day passes. */
@@ -55,6 +57,8 @@ export interface Expense {
   merchant?: string
   /** Paying back money owed to a friend: the split it pays off */
   split?: string
+  /** Came from an imported bank or UPI statement */
+  source?: 'import'
 }
 
 /** A one-time change to this month's money, like a bonus or an unplanned bill. */
@@ -108,6 +112,25 @@ export interface AppData {
   splits: Split[]
   closes: CycleClose[]
   challenges?: Challenge[]
+  /** Your daily patterns, used to label statement lines that only show a person's or shop's name */
+  routines?: Routine[]
+}
+
+/** "Weekdays, 12:30–15:00, ₹130–230 → Office cafeteria (Food)" */
+export interface Routine {
+  id: string
+  name: string
+  category: CategoryId
+  merchant?: string
+  /** Local time window "HH:MM"; empty means any time */
+  from?: string
+  to?: string
+  min?: number
+  max?: number
+  /** Comma-separated words, any of which in the payee's name makes it match */
+  words?: string
+  weekdaysOnly?: boolean
+  off?: boolean
 }
 
 /** A short savings challenge the user took on from the Guide. */

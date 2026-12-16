@@ -183,6 +183,7 @@ function ItemForm({ kind, item, onClose }: { kind: PlanKind; item?: PlanItem; on
   const [name, setName] = useState(item?.name ?? '')
   const [amount, setAmount] = useState(item ? String(item.amount) : '')
   const [dueDay, setDueDay] = useState<number | undefined>(item?.dueDay)
+  const [payee, setPayee] = useState(item?.payee ?? '')
   const current = item ? instalments(item, today) : null
   const [total, setTotal] = useState(item?.total ?? 0)
   const [paid, setPaid] = useState(current?.paid ?? 0)
@@ -192,7 +193,7 @@ function ItemForm({ kind, item, onClose }: { kind: PlanKind; item?: PlanItem; on
 
   const save = () => {
     if (!ok) return
-    savePlanItem({ id: item?.id, kind, name: name.trim(), amount: Number(amount), dueDay, ...(hasInst ? { total, paid: Math.min(paid, total), asOf: today } : { total: undefined, paid: undefined, asOf: undefined }) })
+    savePlanItem({ id: item?.id, kind, name: name.trim(), amount: Number(amount), dueDay, payee: payee.trim() || undefined, ...(hasInst ? { total, paid: Math.min(paid, total), asOf: today } : { total: undefined, paid: undefined, asOf: undefined }) })
     onClose()
   }
   const remove = async () => {
@@ -211,7 +212,9 @@ function ItemForm({ kind, item, onClose }: { kind: PlanKind; item?: PlanItem; on
       <div className="group">
         <TextField label="Name" value={name} onChange={setName} placeholder={meta.placeholder} />
         <DayField label={kind === 'income' ? 'Arrives' : 'Due'} value={dueDay} onChange={setDueDay} optional />
+        {kind !== 'income' && <TextField label="Paid to" value={payee} onChange={setPayee} placeholder="Name on statement" />}
       </div>
+      {kind !== 'income' && <p className="inst-summary">Optional. When you import a statement, payments to this person or company are recognised as {name.trim() || 'this'} and not counted twice.</p>}
       {kind === 'credit' && (
         <>
           <div className="group" style={{ marginTop: 22 }}>

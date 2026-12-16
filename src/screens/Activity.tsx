@@ -119,7 +119,8 @@ function CalendarView({ onEdit }: { onEdit: (e: Expense) => void }) {
     return new Map(dayStatuses(b.spendable, spentByDay(budgetExpenses(data), eff), eff, today).map((d) => [d.date, d]))
   }, [data, cycle, today])
 
-  const firstCycle = cycleFor(data.startedOn, payday)
+  const earliest = data.expenses.reduce((a, e) => (e.date < a ? e.date : a), data.startedOn)
+  const firstCycle = cycleFor(earliest, payday)
   const canGoBack = cycle.start > firstCycle.start
   const days = eachDay(cycle.start, cycle.end)
   const lead = (fromISO(cycle.start).getDay() + 6) % 7

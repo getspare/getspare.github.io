@@ -40,7 +40,7 @@ export function Insights() {
 
   const thisFull = cycleFor(today, payday)
   const lastFull = previousCycle(thisFull, payday)
-  const hasLast = lastFull.end >= data.startedOn
+  const hasLast = lastFull.end >= data.startedOn || data.expenses.some((e) => e.date >= lastFull.start && e.date <= lastFull.end)
   const current = useMemo(() => periodFor(data, thisFull, today), [data, thisFull.start, today]) // eslint-disable-line react-hooks/exhaustive-deps
   const last = useMemo(() => (hasLast ? periodFor(data, lastFull, today) : null), [data, lastFull.start, today, hasLast]) // eslint-disable-line react-hooks/exhaustive-deps
   const p = which === 'last' && last ? last : current

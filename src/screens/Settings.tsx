@@ -6,6 +6,9 @@ import { todayISO } from '../lib/dates'
 import { Group, Row, Section, Segmented, Tile, useOverlay } from '../components/ui'
 import { BrandMark } from '../components/Brand'
 import { NotifySettings } from '../components/NotifySettings'
+import { ImportFlow } from '../components/ImportFlow'
+import { Routines } from '../components/Routines'
+import { useState } from 'react'
 import type { Appearance, RolloverPref } from '../lib/types'
 
 const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'AUD', 'CAD', 'JPY']
@@ -27,10 +30,13 @@ const csvCell = (v: string | number) => {
 }
 
 export function Settings({ onClose }: { onClose: () => void }) {
-  const { data, updateSettings, replaceAll, reset } = useStore()
+  const { data, updateSettings, replaceAll, reset, removeImported: removeImported2 } = useStore()
   const { confirm, toast } = useOverlay()
   const file = useRef<HTMLInputElement>(null)
   const s = data.settings
+  const [importing, setImporting] = useState(false)
+  const [routines, setRoutinesOpen] = useState(false)
+  const imported = data.expenses.filter((e) => e.source === 'import').length
 
   const exportCsv = () => {
     const rows = [['Date', 'Amount', 'Category', 'Brand', 'Note']]
@@ -63,6 +69,15 @@ export function Settings({ onClose }: { onClose: () => void }) {
       reset()
       onClose()
     }
+  }
+
+  if (importing) return <ImportFlow onBack={() => setImporting(false)} onDone={onClose} />
+  if (routines) return <Routines onBack={() => setRoutinesOpen(false)} />
+
+  const removeImported = async () => {
+    if (!(await confirm({ title: `Remove ${imported} imported spends?`, message: 'Everything you added from statements is removed. Spends you logged yourself stay.', confirmLabel: 'Remove Imported', destructive: true }))) return
+    const n = removeImported2()
+    toast(`Removed ${n} imported spends`)
   }
 
   return (
@@ -123,6 +138,9 @@ export function Settings({ onClose }: { onClose: () => void }) {
 
       <Section title="Your Data" footer="Everything stays on this device. Nothing is uploaded.">
         <Group>
+          <Row icon={<Tile icon="download" color="var(--green)" />} title="Import Bank or UPI Statement" subtitle="Google Pay PDF, bank PDF, CSV or Excel" onClick={() => setImporting(true)} chevron />
+          <Row icon={<Tile icon="repeat" color="var(--indigo)" />} title="Routines" subtitle="How imports label office rides, lunch and more" onClick={() => setRoutinesOpen(true)} chevron />
+          {imported > 0 && <Row icon={<Tile icon="trash" color="var(--red)" />} title={`Remove Imported Spends (${imported})`} onClick={removeImported} chevron />}
           <Row icon={<Tile icon="download" color="var(--blue)" />} title="Export Spends as CSV" onClick={exportCsv} chevron />
           <Row icon={<Tile icon="upload" color="var(--indigo)" />} title="Back Up" subtitle="Save a file you can restore later" onClick={backup} chevron />
           <Row icon={<Tile icon="repeat" color="var(--gray)" />} title="Restore from Backup" onClick={() => file.current?.click()} chevron />

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 256">
+  <g transform="translate(16 32) scale(0.75)">  <circle cx="128" cy="128" r="104" fill="none" stroke="#000" stroke-width="16"/>
+  <path d="M44.4 136 C72 108 100 108 128 136 S184 164 211.6 136 A84 84 0 0 1 44.4 136 Z" fill="#000"/></g>
+  <text x="248" y="168" font-family="SF Pro Rounded, ui-rounded, -apple-system, sans-serif" font-weight="700" font-size="132" letter-spacing="-3">Ebb</text>
+</svg>

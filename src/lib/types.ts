@@ -1,0 +1,120 @@
+export type PlanKind = 'income' | 'fixed' | 'credit' | 'saving'
+
+export interface PlanItem {
+  id: string
+  name: string
+  amount: number
+  kind: PlanKind
+  /** Day of month it is due or paid, 1–31. Optional. */
+  dueDay?: number
+  /** Credits paid in instalments: how many in all */
+  total?: number
+  /** Instalments already paid as of `asOf`. Later ones count as paid once their due day passes. */
+  paid?: number
+  asOf?: string
+}
+
+/** Money owed to a friend, for example your share of a Google Pay split. */
+export interface Split {
+  id: string
+  friend: string
+  amount: number
+  note: string
+  /** Day it was added; it's set aside from that month's spending money */
+  date: string
+  /** Day it was paid back */
+  settledOn?: string
+}
+
+export type CategoryId =
+  | 'food'
+  | 'groceries'
+  | 'transport'
+  | 'shopping'
+  | 'fun'
+  | 'bills'
+  | 'health'
+  | 'gifts'
+  | 'travel'
+  | 'other'
+
+export interface Expense {
+  id: string
+  amount: number
+  /** Local calendar date, YYYY-MM-DD */
+  date: string
+  createdAt: number
+  note: string
+  category: CategoryId
+  /** A brand from the merchants list, like 'swiggy' */
+  merchant?: string
+}
+
+/** A one-time change to this month's money, like a bonus or an unplanned bill. */
+export interface OneOff {
+  id: string
+  name: string
+  amount: number
+  date: string
+  type: 'income' | 'expense'
+}
+
+export type RolloverPref = 'ask' | 'savings' | 'carry'
+export type Appearance = 'system' | 'light' | 'dark'
+
+export interface CycleClose {
+  /** Start date of the cycle that was closed */
+  start: string
+  leftover: number
+  choice: 'savings' | 'carry'
+}
+
+export interface Settings {
+  name: string
+  salary: number
+  payday: number
+  currency: string
+  rollover: RolloverPref
+  appearance: Appearance
+  notify?: NotifyPrefs
+}
+
+/** Which reminders to send and when. Times are local, "HH:MM". */
+export interface NotifyPrefs {
+  enabled: boolean
+  morning: boolean
+  morningTime: string
+  evening: boolean
+  eveningTime: string
+  bills: boolean
+  weekly: boolean
+}
+
+export interface AppData {
+  version: 1
+  onboarded: boolean
+  startedOn: string
+  settings: Settings
+  plan: PlanItem[]
+  expenses: Expense[]
+  oneOffs: OneOff[]
+  splits: Split[]
+  closes: CycleClose[]
+  challenges?: Challenge[]
+}
+
+/** A short savings challenge the user took on from the Guide. */
+export interface Challenge {
+  id: string
+  kind: 'no-spend-day' | 'skip-merchant' | 'on-plan-week'
+  start: string
+  end: string
+  /** For skip-merchant: which brand */
+  merchant?: string
+}
+
+export interface Cycle {
+  start: string
+  end: string
+  days: number
+}

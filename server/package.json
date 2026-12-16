@@ -1,0 +1,13 @@
+{
+  "name": "spare-push",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Sends Spare's scheduled reminders. Knows only when to remind, never amounts or spending.",
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "dependencies": {
+    "web-push": "^3.6.7"
+  }
+}

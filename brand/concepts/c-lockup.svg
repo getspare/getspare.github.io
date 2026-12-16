@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 256">
+  <g transform="translate(16 32) scale(0.75)">  <path d="M44 140 A84 84 0 0 1 212 140 Z" fill="#000"/>
+  <rect x="44" y="158" width="168" height="22" rx="11" fill="#000"/>
+  <rect x="88" y="196" width="80" height="22" rx="11" fill="#000"/></g>
+  <text x="248" y="168" font-family="SF Pro Rounded, ui-rounded, -apple-system, sans-serif" font-weight="700" font-size="132" letter-spacing="-3">Dawn</text>
+</svg>

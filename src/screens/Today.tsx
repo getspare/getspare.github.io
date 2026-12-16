@@ -5,6 +5,7 @@ import { addDays, fmtDayMonth, fmtWeekday, fromISO, ordinal } from '../lib/dates
 import { plural } from '../lib/format'
 import { MERCHANTS, merchant, type Merchant } from '../lib/merchants'
 import { nudges } from '../lib/guide'
+import { openSplits, payWhen, splitLeft } from '../lib/splits'
 import { TONE } from './Guide'
 import { Ring } from '../components/Ring'
 import { Icon } from '../components/Icon'
@@ -32,8 +33,9 @@ export function Today({ onEdit, onQuickAdd, onOpenGuide }: { onEdit: (e: Expense
 
   const todays = useMemo(() => data.expenses.filter((e) => e.date === today).sort((a, z) => z.createdAt - a.createdAt), [data.expenses, today])
   const due = useMemo(() => upcoming(data.plan, today, 7), [data.plan, today])
-  const owing = data.splits.filter((x) => !x.settledOn)
-  const owedTotal = owing.reduce((s, x) => s + x.amount, 0)
+  const owing = openSplits(data)
+  const owedTotal = owing.reduce((s, x) => s + splitLeft(data, x), 0)
+  const owingThisMonth = owing.filter((x) => payWhen(x, today, data.settings.payday) === 'this')
   const pending = needsRolloverChoice ? pendingCloses(data, today) : []
   const pendingLeftover = pending.length ? cycleLeftover(data, pending[0].cycle) : 0
 
@@ -163,9 +165,9 @@ export function Today({ onEdit, onQuickAdd, onOpenGuide }: { onEdit: (e: Expense
           <Group>
             {owing.length > 0 && (
               <Row
-                icon={<Tile icon="person" color="var(--purple)" />}
+                icon={<Tile icon="person" color="var(--cyan)" />}
                 title={owing.length === 1 ? `You owe ${owing[0].friend}` : `You owe ${owing.length} friends`}
-                subtitle={owing.length === 1 ? owing[0].note || 'Split' : owing.map((x) => x.friend).slice(0, 3).join(', ')}
+                subtitle={owingThisMonth.length ? `${owingThisMonth.map((x) => x.friend).slice(0, 3).join(', ')} this month` : 'Next month'}
                 value={fmt(owedTotal)}
               />
             )}
@@ -179,7 +181,7 @@ export function Today({ onEdit, onQuickAdd, onOpenGuide }: { onEdit: (e: Expense
               />
             ))}
           </Group>
-          <p className="section-foot">Already set aside, so these don't touch your daily limit.</p>
+          <p className="section-foot">Bills are already set aside. Money owed to friends only counts when you pay it.</p>
         </Section>
       )}
 

@@ -22,8 +22,12 @@ export interface Split {
   note: string
   /** Day it was added; it's set aside from that month's spending money */
   date: string
-  /** Day it was paid back */
+  /** Day it was marked paid by hand (payments logged as spends settle it automatically) */
   settledOn?: string
+  /** When you plan to pay it back: the last day of that pay period */
+  payBy?: string
+  /** Reserve it from the budget of the period you'll pay in. Off: tracked separately, and the payment counts as a spend. */
+  budget?: boolean
 }
 
 export type CategoryId =
@@ -36,6 +40,7 @@ export type CategoryId =
   | 'health'
   | 'gifts'
   | 'travel'
+  | 'friends'
   | 'other'
 
 export interface Expense {
@@ -48,6 +53,8 @@ export interface Expense {
   category: CategoryId
   /** A brand from the merchants list, like 'swiggy' */
   merchant?: string
+  /** Paying back money owed to a friend: the split it pays off */
+  split?: string
 }
 
 /** A one-time change to this month's money, like a bonus or an unplanned bill. */

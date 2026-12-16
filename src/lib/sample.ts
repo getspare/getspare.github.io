@@ -118,8 +118,9 @@ export function sampleData(today: string): AppData {
     expenses,
     oneOffs: [{ id: 'o1', name: 'Wedding gift', amount: 3000, date: addDays(current.start, Math.min(5, current.days - 1)) > today ? current.start : addDays(current.start, 5), type: 'expense' }],
     splits: [
-      { id: 'x1', friend: 'Rahul', amount: 450, note: 'Goa cab', date: addDays(today, -3) < current.start ? current.start : addDays(today, -3) },
-      { id: 'x2', friend: 'Priya', amount: 1200, note: 'Concert tickets', date: addDays(today, -10) < current.start ? current.start : addDays(today, -10), settledOn: addDays(today, -2) < current.start ? current.start : addDays(today, -2) },
+      { id: 'x1', friend: 'Rahul', amount: 450, note: 'Goa cab', date: addDays(today, -3) < current.start ? current.start : addDays(today, -3), payBy: current.end },
+      { id: 'x3', friend: 'Aman', amount: 1800, note: 'Concert tickets', date: addDays(today, -1) < current.start ? current.start : addDays(today, -1), payBy: cycleFor(addDays(current.end, 1), payday).end },
+      { id: 'x2', friend: 'Priya', amount: 1200, note: 'Movie night', date: addDays(today, -10) < current.start ? current.start : addDays(today, -10), settledOn: addDays(today, -2) < current.start ? current.start : addDays(today, -2) },
     ],
     closes: [],
   }

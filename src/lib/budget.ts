@@ -2,6 +2,7 @@ import type { AppData, Cycle, Expense, PlanItem, PlanKind } from './types'
 import { addDays, countDueDays, cycleFor, diffDays, eachDay, fmtWeekdayLong, fromISO, nthDueDay, previousCycle } from './dates'
 import { CATEGORIES } from './categories'
 import { merchant } from './merchants'
+import { budgetExpenses, reservedIn } from './splits'
 
 export const sumKind = (plan: PlanItem[], kind: PlanKind) =>
   plan.filter((p) => p.kind === kind).reduce((s, p) => s + p.amount, 0)
@@ -48,7 +49,7 @@ export interface Breakdown {
   saving: number
   oneOffIn: number
   oneOffOut: number
-  /** Owed to friends from splits added this period */
+  /** Owed to friends that you chose to set aside from this period's budget */
   owed: number
   carryIn: number
   income: number
@@ -83,7 +84,7 @@ export function breakdown(data: AppData, cycle: Cycle): Breakdown {
   const extraIncome = sumKind(plan, 'income')
   const fixed = sumKind(plan, 'fixed')
   const credit = plan.filter((p) => p.kind === 'credit' && activeIn(p, cycle)).reduce((s, p) => s + p.amount, 0)
-  const owed = (data.splits ?? []).filter((x) => x.date >= cycle.start && x.date <= cycle.end).reduce((s, x) => s + x.amount, 0)
+  const owed = reservedIn(data, cycle)
   const saving = sumKind(plan, 'saving')
   const oneOffIn = inCycle.filter((o) => o.type === 'income').reduce((s, o) => s + o.amount, 0)
   const oneOffOut = inCycle.filter((o) => o.type === 'expense').reduce((s, o) => s + o.amount, 0)
@@ -169,7 +170,7 @@ export function snapshot(data: AppData, today: string): Snapshot {
   const full = cycleFor(today, data.settings.payday)
   const cycle = effectiveCycle(data, full)
   const b = breakdown(data, full)
-  const byDay = spentByDay(data.expenses, cycle)
+  const byDay = spentByDay(budgetExpenses(data), cycle)
   const days = dayStatuses(b.spendable, byDay, cycle, today)
   const status = days[days.length - 1]
   const yesterday = days.length > 1 ? days[days.length - 2] : null
@@ -249,7 +250,7 @@ export function pendingCloses(data: AppData, today: string): PendingClose[] {
 export function cycleLeftover(data: AppData, cycle: Cycle): number {
   const b = breakdown(data, cycle)
   const eff = effectiveCycle(data, cycle)
-  const spent = data.expenses.filter((e) => e.date >= eff.start && e.date <= eff.end).reduce((s, e) => s + e.amount, 0)
+  const spent = budgetExpenses(data).filter((e) => e.date >= eff.start && e.date <= eff.end).reduce((s, e) => s + e.amount, 0)
   return b.spendable - spent
 }
 

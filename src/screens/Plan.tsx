@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useStore } from '../lib/store'
 import { instalments } from '../lib/budget'
+import { isSettled, openSplits, payByDate, payWhen, settledOn, splitLeft, splitPaid } from '../lib/splits'
 import { fmtDayMonth, ordinal } from '../lib/dates'
 import { Icon, type IconName } from '../components/Icon'
-import { Group, Money, NavHeader, Row, Section, Segmented, Tile, useOverlay } from '../components/ui'
+import { Group, Money, NavHeader, Row, Section, Segmented, Tile, Toggle, useOverlay } from '../components/ui'
 import { Sheet } from '../components/Sheet'
 import { AmountField, DayField, StepperField, TextField } from '../components/Fields'
 import { Settings } from './Settings'
@@ -46,7 +47,7 @@ export function Plan() {
 
   const segments = [
     { label: 'Fixed', value: b.fixed, color: 'var(--blue)' },
-    { label: b.oneOffOut + b.owed > 0 ? 'Credits & owed' : 'Credits', value: b.credit + b.oneOffOut + b.owed, color: 'var(--orange)' },
+    { label: b.oneOffOut + b.owed > 0 ? 'Credits & set aside' : 'Credits', value: b.credit + b.oneOffOut + b.owed, color: 'var(--orange)' },
     { label: 'Savings', value: b.saving, color: 'var(--green)' },
     // A full month's split of income, so the bar always adds up to what comes in (even in a part-month).
     { label: 'To spend', value: Math.max(0, b.salary + b.extraIncome + b.oneOffIn - b.fixed - b.credit - b.saving - b.oneOffOut - b.owed), color: 'var(--mint)' },
@@ -320,39 +321,83 @@ function OneOffForm({ item, onClose }: { item?: OneOff; onClose: () => void }) {
 }
 
 function OwedSection({ onEdit }: { onEdit: (s?: Split) => void }) {
-  const { data, snap, fmt } = useStore()
-  const open = data.splits.filter((x) => !x.settledOn)
-  const settled = data.splits.filter((x) => x.settledOn && x.date >= snap.cycle.start).sort((a, z) => ((a.settledOn ?? '') < (z.settledOn ?? '') ? 1 : -1))
-  const owed = open.reduce((s, x) => s + x.amount, 0)
+  const { data, today, snap, fmt } = useStore()
+  const payday = data.settings.payday
+  const open = openSplits(data)
+  const settled = data.splits
+    .filter((x) => isSettled(data, x) && (settledOn(data, x) ?? x.date) >= snap.cycle.start)
+    .sort((a, z) => ((settledOn(data, a) ?? '') < (settledOn(data, z) ?? '') ? 1 : -1))
+  const left = open.reduce((a, x) => a + splitLeft(data, x), 0)
+  const when = (x: Split) => ({ this: 'pay this month', next: 'pay next month', later: x.payBy ? `pay by ${fmtDayMonth(x.payBy)}` : 'pay later' })[payWhen(x, today, payday)]
   return (
-    <Section title="Owed to Friends" action={owed > 0 ? <span className="section-meta">{fmt(owed)}</span> : undefined} footer="Your share of a Google Pay split, or any money a friend covered for you. Set aside from this month until you pay it back.">
+    <Section
+      title="Owed to Friends"
+      action={left > 0 ? <span className="section-meta">{fmt(left)}</span> : undefined}
+      footer="Kept apart from your budget unless you set it aside. When you pay someone back, add it as a spend (tap + and pick them under “Paying back”). It counts that day and comes off here."
+    >
       <Group>
-        {open.map((x) => (
-          <Row key={x.id} icon={<Tile icon="person" color="var(--purple)" />} title={x.friend} subtitle={x.note ? `${x.note} · ${fmtDayMonth(x.date)}` : fmtDayMonth(x.date)} value={fmt(x.amount)} chevron onClick={() => onEdit(x)} />
-        ))}
+        {open.map((x) => {
+          const remaining = splitLeft(data, x)
+          const partial = remaining < x.amount - 0.5
+          return (
+            <Row
+              key={x.id}
+              icon={<Tile icon="person" color="var(--cyan)" />}
+              title={x.friend}
+              subtitle={[x.note, when(x), x.budget ? 'set aside' : null, partial ? `${fmt(x.amount - remaining)} paid` : null].filter(Boolean).join(' · ')}
+              value={fmt(remaining)}
+              chevron
+              onClick={() => onEdit(x)}
+            />
+          )
+        })}
         {settled.map((x) => (
-          <Row key={x.id} done icon={<Tile icon="check" color="var(--gray)" />} title={x.friend} subtitle={`Paid back ${fmtDayMonth(x.settledOn ?? x.date)}`} value={fmt(x.amount)} chevron onClick={() => onEdit(x)} />
+          <Row key={x.id} done icon={<Tile icon="check" color="var(--gray)" />} title={x.friend} subtitle={`Paid back ${fmtDayMonth(settledOn(data, x) ?? x.date)}`} value={fmt(x.amount)} chevron onClick={() => onEdit(x)} />
         ))}
-        <Row icon={<Icon name="plus" size={18} />} title="Add Split" tone="tint" onClick={() => onEdit()} />
+        <Row icon={<Icon name="plus" size={18} />} title="Add What You Owe" tone="tint" onClick={() => onEdit()} />
       </Group>
     </Section>
   )
 }
 
 function SplitForm({ item, onClose }: { item?: Split; onClose: () => void }) {
-  const { data, today, saveSplit, deleteSplit, fmt } = useStore()
+  const { data, today, saveSplit, deleteSplit, addExpense, deleteExpense, restoreExpense, fmt } = useStore()
   const { confirm, toast } = useOverlay()
+  const payday = data.settings.payday
   const [friend, setFriend] = useState(item?.friend ?? '')
   const [note, setNote] = useState(item?.note ?? '')
   const [amount, setAmount] = useState(item ? String(item.amount) : '')
+  const [when, setWhen] = useState<'this' | 'next'>(item ? (payWhen(item, today, payday) === 'this' ? 'this' : 'next') : 'this')
+  const [aside, setAside] = useState(item?.budget ?? false)
   const ok = friend.trim().length > 0 && Number(amount) > 0
-  const fields = () => ({ friend: friend.trim(), note: note.trim(), amount: Number(amount), date: item?.date ?? today })
+  const fields = () => ({ friend: friend.trim(), note: note.trim(), amount: Number(amount), date: item?.date ?? today, payBy: payByDate(today, payday, when), budget: aside })
   const friends = [...new Set(data.splits.map((x) => x.friend))].filter((f) => f !== friend).slice(0, 6)
+  const paid = item ? splitPaid(data, item.id) : 0
+  const remaining = item ? splitLeft(data, item) : 0
+  const done = item ? isSettled(data, item) : false
+
+  const payNow = () => {
+    if (!item) return
+    saveSplit({ id: item.id, settledOn: item.settledOn, ...fields() })
+    const e = addExpense({ amount: remaining, date: today, note: `Paid back ${friend.trim()}`, category: 'friends', split: item.id })
+    onClose()
+    toast(`Paid ${friend.trim()} ${fmt(remaining)}`, { label: 'Undo', run: () => deleteExpense(e.id) })
+  }
+
+  const unpay = async () => {
+    if (!item) return
+    const payments = data.expenses.filter((e) => e.split === item.id)
+    if (payments.length && !(await confirm({ title: 'Mark as not paid?', message: `This removes the ${payments.length === 1 ? 'payment' : `${payments.length} payments`} you logged to ${item.friend}.`, confirmLabel: 'Remove Payments', destructive: true }))) return
+    payments.forEach((e) => deleteExpense(e.id))
+    saveSplit({ id: item.id, ...fields(), settledOn: undefined })
+    onClose()
+    toast('Marked as not paid', payments.length ? { label: 'Undo', run: () => payments.forEach(restoreExpense) } : undefined)
+  }
 
   return (
     <div className="form">
       <FormBar
-        title={item ? 'Split' : 'New Split'}
+        title={item ? 'What You Owe' : 'New'}
         onClose={onClose}
         canSave={ok}
         onSave={() => {
@@ -361,7 +406,7 @@ function SplitForm({ item, onClose }: { item?: Split; onClose: () => void }) {
         }}
       />
       <AmountField value={amount} onChange={setAmount} currency={data.settings.currency} autoFocus={!item} label="Amount you owe" />
-      <p className="form-caption">you owe</p>
+      <p className="form-caption">{item && paid > 0 && !done ? `you owe · ${fmt(paid)} paid, ${fmt(remaining)} left` : 'you owe'}</p>
       <div className="group">
         <TextField label="Friend" value={friend} onChange={setFriend} placeholder="Name" />
         <TextField label="For" value={note} onChange={setNote} placeholder="Dinner, cab, trip" />
@@ -375,19 +420,41 @@ function SplitForm({ item, onClose }: { item?: Split; onClose: () => void }) {
           ))}
         </div>
       )}
-      {item && (
-        <button
-          type="button"
-          className="btn-primary btn-wide"
-          disabled={!ok}
-          onClick={() => {
-            const settledOn = item.settledOn ? undefined : today
-            saveSplit({ id: item.id, ...fields(), settledOn })
-            onClose()
-            toast(settledOn ? `Paid back ${friend.trim()}` : 'Marked as not paid')
-          }}
-        >
-          {item.settledOn ? 'Mark as Not Paid' : `Mark as Paid · ${fmt(Number(amount) || 0)}`}
+
+      <Section title="Pay Back">
+        <Segmented
+          label="When you'll pay"
+          value={when}
+          onChange={setWhen}
+          options={[
+            { value: 'this', label: 'This Month' },
+            { value: 'next', label: 'Next Month' },
+          ]}
+        />
+      </Section>
+
+      <Section footer={aside ? `Reserved from the ${when === 'this' ? 'current' : 'next'} month’s budget. When you pay, it won’t count as a spend again.` : 'Doesn’t touch your budget or daily limit. When you pay, it counts as a spend that day.'}>
+        <Group>
+          <div className="row">
+            <span className="row-icon">
+              <Tile icon="piggy" color="var(--green)" />
+            </span>
+            <span className="row-body">
+              <span className="row-title">Set aside from my budget</span>
+            </span>
+            <Toggle label="Set aside from my budget" on={aside} onChange={setAside} />
+          </div>
+        </Group>
+      </Section>
+
+      {item && !done && (
+        <button type="button" className="btn-primary btn-wide" disabled={!ok || remaining <= 0} onClick={payNow}>
+          Paid {fmt(remaining)} Today
+        </button>
+      )}
+      {item && done && (
+        <button type="button" className="btn-tinted btn-wide" onClick={unpay}>
+          Mark as Not Paid
         </button>
       )}
       {item && (
@@ -395,7 +462,7 @@ function SplitForm({ item, onClose }: { item?: Split; onClose: () => void }) {
           type="button"
           className="btn-danger-row"
           onClick={async () => {
-            if (await confirm({ title: `Delete split with ${item.friend}?`, message: 'Use this only if it was added by mistake. To record a payment, mark it as paid instead.', confirmLabel: 'Delete', destructive: true })) {
+            if (await confirm({ title: `Delete what you owe ${item.friend}?`, message: 'Only if it was added by mistake. Payments you logged stay as spends.', confirmLabel: 'Delete', destructive: true })) {
               deleteSplit(item.id)
               onClose()
             }

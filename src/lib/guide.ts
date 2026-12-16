@@ -64,7 +64,7 @@ const keyOf = (e: Expense) => (e.merchant ? `m:${e.merchant}` : e.note ? `n:${no
 /** Places and things bought more than once in the last 60 days, most frequent first. */
 export function habits(expenses: Expense[], today: string, exclude?: string): Habit[] {
   const from = addDays(today, -59)
-  const recent = expenses.filter((e) => e.date >= from && e.date <= today && e.id !== exclude)
+  const recent = expenses.filter((e) => e.date >= from && e.date <= today && e.id !== exclude && !e.split)
   if (!recent.length) return []
   const firstDate = recent.reduce((a, e) => (e.date < a ? e.date : a), today)
   const weeks = Math.max(1, (diffDays(firstDate, today) + 1) / 7)

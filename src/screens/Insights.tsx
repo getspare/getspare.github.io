@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
 import { breakdown, categoryTotals, dayStatuses, effectiveCycle, insights, spentByDay, type DayStatus, type Insight } from '../lib/budget'
+import { budgetExpenses } from '../lib/splits'
 import { category } from '../lib/categories'
 import { merchant } from '../lib/merchants'
 import { MerchantLogo } from '../components/Merchant'
@@ -26,7 +27,7 @@ function periodFor(data: AppData, full: Cycle, today: string): Period {
   const eff = effectiveCycle(data, full)
   const b = breakdown(data, full)
   const until = today < eff.end ? today : eff.end
-  const days = dayStatuses(b.spendable, spentByDay(data.expenses, eff), eff, until)
+  const days = dayStatuses(b.spendable, spentByDay(budgetExpenses(data), eff), eff, until)
   const spent = days.reduce((a, d) => a + d.spent, 0)
   return { cycle: eff, days, spent, avgDaily: days.length ? spent / days.length : 0, baseline: b.spendable / eff.days, until }
 }

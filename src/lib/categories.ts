@@ -19,6 +19,7 @@ export const CATEGORIES: Category[] = [
   { id: 'health', label: 'Health', color: 'var(--red)', icon: 'heart' },
   { id: 'gifts', label: 'Gifts', color: 'var(--teal)', icon: 'gift' },
   { id: 'travel', label: 'Travel', color: 'var(--indigo)', icon: 'plane' },
+  { id: 'friends', label: 'Friends', color: 'var(--cyan)', icon: 'person' },
   { id: 'other', label: 'Other', color: 'var(--gray)', icon: 'dots' },
 ]
 

@@ -5,6 +5,7 @@ import { Icon } from './Icon'
 import { CategoryTile, useOverlay } from './ui'
 import { MerchantLogo } from './Merchant'
 import { merchant as findMerchant, merchantsFor, searchMerchants, type Merchant } from '../lib/merchants'
+import { openSplits, splitLeft } from '../lib/splits'
 import { useStore } from '../lib/store'
 import { CATEGORIES, category } from '../lib/categories'
 import { previewSpend, recentNotes, suggestCategory } from '../lib/budget'
@@ -40,14 +41,34 @@ function SpendForm({ onClose, editing, initialBrand, onAdded }: { onClose: () =>
   const [date, setDate] = useState(editing?.date ?? today)
   const [shake, setShake] = useState(false)
   const [brand, setBrand] = useState<string | undefined>(editing?.merchant ?? initialBrand)
+  const [paying, setPaying] = useState<string | undefined>(editing?.split)
+  const owed = useMemo(() => openSplits(data).filter((x) => x.id !== editing?.split).concat(editing?.split ? data.splits.filter((x) => x.id === editing.split) : []), [data, editing?.split])
+  const payingSplit = data.splits.find((x) => x.id === paying)
+  // Paying back money that was set aside doesn't come out of today again.
+  const fromReserve = !!payingSplit?.budget
   const [browsing, setBrowsing] = useState(false)
   const brands = useMemo(() => merchantsFor(cat, data.expenses), [cat, data.expenses])
   const picked = findMerchant(brand)
   // Keep the picked brand visible at the front of the row even if it isn't in the top few.
   const row = picked && !brands.slice(0, 10).some((b) => b.id === picked.id) ? [picked, ...brands.slice(0, 9)] : brands.slice(0, 10)
 
+  const pickFriend = (id: string) => {
+    if (paying === id) {
+      setPaying(undefined)
+      return
+    }
+    const x = data.splits.find((y) => y.id === id)
+    if (!x) return
+    setPaying(id)
+    setCat('friends')
+    setBrand(undefined)
+    if (!amount) setAmount(String(Math.round(splitLeft(data, x))))
+    if (!note) setNote(`Paid back ${x.friend}`)
+  }
+
   const pickCategory = (c: CategoryId) => {
     setCat(c)
+    if (c !== 'friends') setPaying(undefined)
     if (picked && picked.category !== c) setBrand(undefined)
   }
   const pickBrand = (b: Merchant) => {
@@ -57,11 +78,12 @@ function SpendForm({ onClose, editing, initialBrand, onAdded }: { onClose: () =>
     }
     setBrand(b.id)
     setCat(b.category)
+    setPaying(undefined)
   }
 
   const value = Number(amount) || 0
   const notes = useMemo(() => recentNotes(data.expenses, cat).filter((n) => n !== note), [data.expenses, cat, note])
-  const preview = editing ? null : previewSpend(snap, value, date)
+  const preview = editing || fromReserve ? null : previewSpend(snap, value, date)
 
   useEffect(() => {
     if (!shake) return
@@ -74,14 +96,14 @@ function SpendForm({ onClose, editing, initialBrand, onAdded }: { onClose: () =>
       setShake(true)
       return
     }
-    const fields = { amount: value, category: cat, note: note.trim(), date, merchant: brand }
+    const fields = { amount: value, category: paying ? ('friends' as const) : cat, note: note.trim(), date, merchant: paying ? undefined : brand, split: paying }
     if (editing) {
       updateExpense({ ...editing, ...fields })
       toast('Saved')
     } else {
       const e = addExpense(fields)
       onAdded?.(e)
-      toast(`${moneyExact(value, cur)} · ${picked?.name ?? category(cat).label}`, { label: 'Undo', run: () => deleteExpense(e.id) })
+      toast(`${moneyExact(value, cur)} · ${payingSplit ? `paid ${payingSplit.friend}` : picked?.name ?? category(cat).label}`, { label: 'Undo', run: () => deleteExpense(e.id) })
     }
     onClose()
   }
@@ -139,7 +161,11 @@ function SpendForm({ onClose, editing, initialBrand, onAdded }: { onClose: () =>
         {amount || '0'}
       </div>
 
-      <div className={`consequence ${preview ? 'is-shown' : ''} ${preview?.worse ? 'is-warn' : ''}`}>
+      <div className={`consequence ${preview || fromReserve ? 'is-shown' : ''} ${preview?.worse ? 'is-warn' : ''}`}>
+        {fromReserve ? (
+          <>Already set aside, so today’s limit stays the same</>
+        ) : null}
+        {!fromReserve && (<>
         {preview ? (
           <>
             {preview.label} <strong>{fmt(preview.value)}</strong>
@@ -157,6 +183,7 @@ function SpendForm({ onClose, editing, initialBrand, onAdded }: { onClose: () =>
             </>
           )
         )}
+        </>)}
       </div>
 
       <div className="chips-scroll" role="radiogroup" aria-label="Category">
@@ -168,7 +195,22 @@ function SpendForm({ onClose, editing, initialBrand, onAdded }: { onClose: () =>
         ))}
       </div>
 
-      {brands.length > 0 && (
+      {owed.length > 0 && (cat === 'friends' || paying || !brand) && (
+        <div className="payback">
+          <span className="payback-label">Paying back</span>
+          <div className="payback-chips" role="radiogroup" aria-label="Paying back a friend">
+            {owed.map((x) => (
+              <button key={x.id} type="button" role="radio" aria-checked={paying === x.id} className={`payback-chip ${paying === x.id ? 'is-on' : ''}`} onClick={() => pickFriend(x.id)}>
+                <span className="payback-avatar">{x.friend.charAt(0).toUpperCase()}</span>
+                {x.friend}
+                <b>{fmt(splitLeft(data, x))}</b>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {brands.length > 0 && !paying && (
         <div className="brand-scroll" role="radiogroup" aria-label="Brand">
           {row.map((b) => (
             <button key={b.id} type="button" role="radio" aria-checked={brand === b.id} className={`brand-chip ${brand === b.id ? 'is-on' : ''}`} onClick={() => pickBrand(b)} style={{ ['--c' as string]: b.color }}>

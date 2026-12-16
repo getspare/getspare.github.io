@@ -3710,3 +3710,70 @@ button.row,
   font-weight: 600;
   color: var(--label-3);
 }
+
+/* ---------- Add sheet: paying back a friend ---------- */
+
+.payback {
+  padding: 0 16px 12px;
+}
+
+.payback-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--label-2);
+  margin: 0 0 6px 2px;
+}
+
+.payback-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.payback-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.payback-chip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px 0 6px;
+  border-radius: 999px;
+  background: var(--bg-elev);
+  font-size: 15px;
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1.5px transparent;
+  transition: box-shadow 0.2s, background-color 0.2s;
+}
+
+[data-theme='dark'] .payback-chip {
+  background: var(--bg-elev-2);
+}
+
+.payback-chip b {
+  font: 600 13px var(--rounded);
+  color: var(--label-2);
+}
+
+.payback-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--cyan);
+  color: #fff;
+  font: 700 13px var(--rounded);
+}
+
+.payback-chip.is-on {
+  box-shadow: inset 0 0 0 2px var(--cyan);
+  background: color-mix(in srgb, var(--cyan) 12%, var(--bg-elev));
+}

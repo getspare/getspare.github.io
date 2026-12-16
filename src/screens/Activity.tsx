@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
 import { breakdown, dayStatuses, effectiveCycle, moodFor, spentByDay, type DayStatus } from '../lib/budget'
+import { budgetExpenses } from '../lib/splits'
 import { category } from '../lib/categories'
 import { merchant } from '../lib/merchants'
 import { cycleFor, eachDay, fmtDayMonth, fmtRelativeDay, fromISO, previousCycle } from '../lib/dates'
@@ -115,7 +116,7 @@ function CalendarView({ onEdit }: { onEdit: (e: Expense) => void }) {
   const statuses = useMemo(() => {
     const b = breakdown(data, cycle)
     const eff = effectiveCycle(data, cycle)
-    return new Map(dayStatuses(b.spendable, spentByDay(data.expenses, eff), eff, today).map((d) => [d.date, d]))
+    return new Map(dayStatuses(b.spendable, spentByDay(budgetExpenses(data), eff), eff, today).map((d) => [d.date, d]))
   }, [data, cycle, today])
 
   const firstCycle = cycleFor(data.startedOn, payday)

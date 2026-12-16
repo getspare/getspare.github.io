@@ -1,5 +1,5 @@
 /**
- * SF Symbols–style line icons drawn for Spare (Apple's symbols are licensed for Apple platforms only).
+ * SF Symbols–style line icons drawn for GetSpare (Apple's symbols are licensed for Apple platforms only).
  * 24×24 grid, 1.75 stroke, round caps and joins.
  */
 const paths = {

@@ -5,7 +5,7 @@ import { uid } from '../lib/format'
 import { Icon, type IconName } from '../components/Icon'
 import { Money, Tile, useOverlay } from '../components/ui'
 import { Ring } from '../components/Ring'
-import { SpareMark } from '../components/Brand'
+import { BrandMark, Wordmark } from '../components/Brand'
 import { AmountField } from '../components/Fields'
 import type { PlanKind } from '../lib/types'
 
@@ -85,7 +85,7 @@ export function Onboarding() {
       if (!isAppData(parsed)) throw new Error('bad')
       replaceAll(parsed)
     } catch {
-      toast("That file isn't a Spare backup")
+      toast("That file isn't a GetSpare backup")
     }
   }
 
@@ -94,9 +94,11 @@ export function Onboarding() {
       <div className="onb onb-welcome">
         <div className="welcome-art">
           <div className="welcome-glow" />
-          <SpareMark size={168} dot="var(--label)" animate />
+          <BrandMark size={176} animate />
         </div>
-        <h1 className="welcome-title">Spare</h1>
+        <h1 className="welcome-title">
+          <Wordmark size={50} />
+        </h1>
         <p className="welcome-sub">See what you can spare today.</p>
         <ul className="welcome-points">
           <li>
@@ -174,7 +176,7 @@ export function Onboarding() {
         )}
         {isReveal ? (
           <button type="button" className="btn-primary" onClick={finish} disabled={spendable <= 0}>
-            Start Using Spare
+            Start Using GetSpare
           </button>
         ) : (
           <button type="button" className="btn-primary" onClick={next} disabled={step === 1 && sal <= 0}>
@@ -362,7 +364,7 @@ function Reveal({ perDay, spendable, salary, committed, days, payday, partial, c
         </div>
       </div>
       <p className="onb-lead">
-        {partial ? `You're starting mid-month, so Spare counts from today: ${days} days until payday on ${fmtDayMonth(payday)}. ` : ''}
+        {partial ? `You're starting mid-month, so GetSpare counts from today: ${days} days until payday on ${fmtDayMonth(payday)}. ` : ''}
         Spend less one day and the days after get more. Go over and they get a little less.
       </p>
     </div>

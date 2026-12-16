@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Sends Spare's scheduled reminders. Knows only when to remind, never amounts or spending.",
+  "description": "Sends GetSpare's scheduled reminders. Knows only when to remind, never amounts or spending.",
   "scripts": {
     "start": "node index.mjs"
   },

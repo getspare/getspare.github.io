@@ -63,7 +63,7 @@ export function NotifySettings() {
 
   if (sup === 'unsupported') {
     return (
-      <Section title="Notifications" footer="This browser can’t show notifications. Open Spare in Safari or Chrome.">
+      <Section title="Notifications" footer="This browser can’t show notifications. Open GetSpare in Safari or Chrome.">
         <span />
       </Section>
     )
@@ -75,8 +75,8 @@ export function NotifySettings() {
         <div className="card notify-install">
           <Tile icon="upload" color="var(--blue)" size={40} />
           <div>
-            <strong>Add Spare to your Home Screen</strong>
-            <p>iPhone only sends reminders to apps on the Home Screen. In Safari tap Share, then “Add to Home Screen”, and open Spare from there.</p>
+            <strong>Add GetSpare to your Home Screen</strong>
+            <p>iPhone only sends reminders to apps on the Home Screen. In Safari tap Share, then “Add to Home Screen”, and open GetSpare from there.</p>
           </div>
         </div>
       </Section>
@@ -96,7 +96,7 @@ export function NotifySettings() {
       title="Notifications"
       footer={
         blocked
-          ? 'Notifications are blocked for Spare. Allow them in your phone or browser settings, then come back.'
+          ? 'Notifications are blocked for GetSpare. Allow them in your phone or browser settings, then come back.'
           : 'Messages are written on this phone. The reminder server only knows when to nudge you, never your amounts or spending.'
       }
     >

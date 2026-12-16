@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>GetSpare</title>
+  <defs>
+    <!-- Everything above the pocket's mouth, less a 9px gap, so the coin reads as tucked in. -->
+    <clipPath id="above"><path d="M0 0H256V79H198Q128 101 58 79H0Z"/></clipPath>
+  </defs>
+  <circle cx="150" cy="74" r="46" fill="#000" clip-path="url(#above)"/>
+  <path fill="#000" d="M58 90 Q128 112 198 90 a10 10 0 0 1 12 10 v52 a20 20 0 0 1 -8.6 16.4 l-62 43.4 a20 20 0 0 1 -22.8 0 l-62 -43.4 A20 20 0 0 1 46 152 v-52 a10 10 0 0 1 12 -10 z"/>
+</svg>

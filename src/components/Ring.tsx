@@ -20,7 +20,7 @@ export function Ring({ fraction, mood, size = 260, stroke = 26, children }: { fr
   const id = `ring-${mood}`
   // The round cap would draw a dot at 0%, so hide the arc until there's something to show.
   const visible = f > 0.004
-  // The Spare "today" dot rides the end of the arc, like the dot in the logo.
+  // A white "today" dot rides the end of the arc.
   const angle = -Math.PI / 2 + f * 2 * Math.PI
   const ex = size / 2 + r * Math.cos(angle)
   const dotX = mood === 'over' ? size - ex : ex

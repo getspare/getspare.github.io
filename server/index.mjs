@@ -1,4 +1,4 @@
-// Spare reminder server.
+// GetSpare reminder server.
 //
 // What it stores per phone: the push subscription, a time zone, reminder times,
 // and the days of the month a bill is due. Nothing about money.
@@ -174,4 +174,4 @@ createServer(async (req, res) => {
   } catch (e) {
     json(res, 400, { error: String(e.message ?? e) })
   }
-}).listen(PORT, () => console.log(`Spare reminders on http://localhost:${PORT} · ${subs.size} phone(s)`))
+}).listen(PORT, () => console.log(`GetSpare reminders on http://localhost:${PORT} · ${subs.size} phone(s)`))

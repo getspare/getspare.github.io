@@ -22,7 +22,7 @@ const KINDS: Record<PlanKind, KindMeta> = {
   income: { title: 'Other Income', add: 'Add Income', icon: 'arrowDown', color: 'var(--mint)', footer: 'Regular money besides your salary, like rent from a tenant or freelance work.', placeholder: 'Freelance' },
   fixed: { title: 'Fixed Costs', add: 'Add Fixed Cost', icon: 'house', color: 'var(--blue)', footer: 'Paid every month. Set aside on payday, so they never touch your daily limit.', placeholder: 'Rent' },
   credit: { title: 'Credits & EMIs', add: 'Add Credit', icon: 'card', color: 'var(--orange)', footer: 'Card bills, loans and EMIs you pay each month.', placeholder: 'Credit card' },
-  saving: { title: 'Savings', add: 'Add Savings Goal', icon: 'piggy', color: 'var(--green)', footer: 'Paid to yourself first. Spare never lets your spending touch this.', placeholder: 'Emergency fund' },
+  saving: { title: 'Savings', add: 'Add Savings Goal', icon: 'piggy', color: 'var(--green)', footer: 'Paid to yourself first. GetSpare never lets your spending touch this.', placeholder: 'Emergency fund' },
 }
 
 type Editing = { type: 'item'; kind: PlanKind; item?: PlanItem } | { type: 'salary' } | { type: 'oneoff'; item?: OneOff } | { type: 'split'; item?: Split } | { type: 'settings' } | null
@@ -225,7 +225,7 @@ function ItemForm({ kind, item, onClose }: { kind: PlanKind; item?: PlanItem; on
                 : preview && (
                     <>
                       {preview.left} left{preview.last ? `, last one on ${fmtDayMonth(preview.last)}` : ''}. After that your daily limit goes up by about <b>{fmt((Number(amount) || 0) / 30)}</b>.
-                      {!dueDay && ' Add a due day and Spare ticks them off for you.'}
+                      {!dueDay && ' Add a due day and GetSpare ticks them off for you.'}
                     </>
                   )}
           </p>

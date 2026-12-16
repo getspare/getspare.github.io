@@ -4,7 +4,7 @@ import { category } from '../lib/categories'
 import { merchant } from '../lib/merchants'
 import { todayISO } from '../lib/dates'
 import { Group, Row, Section, Segmented, Tile, useOverlay } from '../components/ui'
-import { SpareMark } from '../components/Brand'
+import { BrandMark } from '../components/Brand'
 import { NotifySettings } from '../components/NotifySettings'
 import type { Appearance, RolloverPref } from '../lib/types'
 
@@ -53,7 +53,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
       toast('Backup restored')
       onClose()
     } catch {
-      toast("That file isn't a Spare backup")
+      toast("That file isn't a GetSpare backup")
     }
   }
 
@@ -143,8 +143,8 @@ export function Settings({ onClose }: { onClose: () => void }) {
       </Section>
 
       <div className="about">
-        <SpareMark size={44} dot="var(--label)" />
-        <strong>Spare</strong>
+        <BrandMark size={52} />
+        <strong>GetSpare</strong>
         <span>Version 1.0 · See what you can spare today.</span>
       </div>
     </div>

@@ -98,11 +98,11 @@ export function buildState(data: AppData, s: Snapshot, fmt: (n: number) => strin
     date: s.today,
     morning: {
       today: { title: `${fmt(Math.max(0, st.limit - st.spent))} for today`, body: tip ? tip.body : 'Have a good day.' },
-      tomorrow: { title: tomorrow === null ? 'Payday today' : `About ${fmt(Math.max(0, tomorrow))} for today`, body: 'Open Spare to see the exact number.' },
+      tomorrow: { title: tomorrow === null ? 'Payday today' : `About ${fmt(Math.max(0, tomorrow))} for today`, body: 'Open GetSpare to see the exact number.' },
     },
     evening,
     bills,
-    weekly: { title: `This week: ${fmt(spent)} spent`, body: week.length ? `${onPlan} of ${week.length} days on plan. ${tip ? tip.title + '.' : ''}` : 'Open Spare to see how the week went.' },
+    weekly: { title: `This week: ${fmt(spent)} spent`, body: week.length ? `${onPlan} of ${week.length} days on plan. ${tip ? tip.title + '.' : ''}` : 'Open GetSpare to see how the week went.' },
   }
 }
 

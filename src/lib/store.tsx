@@ -6,7 +6,7 @@ import { money, uid } from './format'
 
 import { sampleData } from './sample'
 
-/** Your real data. The name is from before the app was called Spare; keep it so nothing is lost. */
+/** Your real data. The key is from the app's first name; keep it so nothing is lost. */
 const REAL_KEY = 'daily.v1'
 /** Sample data lives in its own slot, so trying it never touches your real data. */
 const SAMPLE_KEY = 'spare.sample'

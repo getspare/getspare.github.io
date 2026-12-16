@@ -1,6 +1,6 @@
 {
-  "name": "Spare",
-  "short_name": "Spare",
+  "name": "GetSpare",
+  "short_name": "GetSpare",
   "description": "See what you can spare today.",
   "start_url": "./",
   "scope": "./",

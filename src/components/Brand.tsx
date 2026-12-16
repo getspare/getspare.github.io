@@ -1,31 +1,43 @@
 import { useId } from 'react'
 
+const POCKET =
+  'M58 90 Q128 112 198 90 a10 10 0 0 1 12 10 v52 a20 20 0 0 1 -8.6 16.4 l-62 43.4 a20 20 0 0 1 -22.8 0 l-62 -43.4 A20 20 0 0 1 46 152 v-52 a10 10 0 0 1 12 -10 z'
+const STITCH = 'M66 112 Q128 130 190 112 v38 a10 10 0 0 1 -4.3 8.2 l-52 36.4 a10 10 0 0 1 -11.4 0 l-52 -36.4 A10 10 0 0 1 66 150 z'
+
 /**
- * The Spare mark: the day's ring, with today as the dot sitting in the gap you've spent.
- * Same geometry as brand/spare-symbol.svg (256 grid, r90, 36 stroke, gap 200°–270°).
+ * The GetSpare mark: a gold coin tucked into a pocket, money you have to spare.
+ * Same geometry as brand/v2/getspare-symbol.svg. With `animate`, the coin drops into the pocket.
  */
-export function SpareMark({ size = 64, dot = 'var(--green)', animate = false, className = '' }: { size?: number; dot?: string; animate?: boolean; className?: string }) {
+export function BrandMark({ size = 64, animate = false, className = '' }: { size?: number; animate?: boolean; className?: string }) {
   const id = useId().replace(/:/g, '')
   return (
-    <svg className={`spare-mark ${animate ? 'is-animated' : ''} ${className}`} width={size} height={size} viewBox="0 0 256 256" role="img" aria-label="Spare">
+    <svg className={`brand-mark ${animate ? 'is-animated' : ''} ${className}`} width={size} height={size} viewBox="0 0 256 256" role="img" aria-label="GetSpare">
       <defs>
-        <linearGradient id={`sg${id}`} x1="40" y1="216" x2="216" y2="40" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="var(--green)" />
-          <stop offset="1" stopColor="var(--mint)" />
+        <linearGradient id={`c${id}`} x1="110" y1="20" x2="190" y2="110" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#FFD966" />
+          <stop offset="1" stopColor="#FF9F0A" />
+        </linearGradient>
+        <linearGradient id={`p${id}`} x1="46" y1="90" x2="210" y2="215" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#8F82FF" />
+          <stop offset="1" stopColor="#5A4BEA" />
         </linearGradient>
       </defs>
-      <path className="spare-mark-ring" d="M128 38 A90 90 0 1 1 43.4 97.2" fill="none" stroke={`url(#sg${id})`} strokeWidth="36" strokeLinecap="round" pathLength={1} />
-      <circle className="spare-mark-dot" cx="76.4" cy="54.3" r="16" fill={dot} />
+      <g className="brand-coin">
+        <circle cx="150" cy="74" r="46" fill={`url(#c${id})`} />
+        <circle cx="150" cy="74" r="32" fill="none" stroke="#FFF3C4" strokeOpacity=".7" strokeWidth="5" />
+      </g>
+      <path d={POCKET} fill={`url(#p${id})`} />
+      <path d={STITCH} fill="none" stroke="#fff" strokeOpacity=".6" strokeWidth="4" strokeDasharray="9 8" strokeLinecap="round" />
     </svg>
   )
 }
 
-/** Mark + name, for the welcome screen and Settings. */
-export function SpareLockup({ size = 40 }: { size?: number }) {
+/** "getspare" wordmark: a light "get", a bold "spare". */
+export function Wordmark({ size = 44 }: { size?: number }) {
   return (
-    <span className="spare-lockup" style={{ fontSize: size }}>
-      <SpareMark size={size * 1.05} />
-      <span className="spare-word">Spare</span>
+    <span className="wordmark" style={{ fontSize: size }}>
+      <span className="wordmark-get">get</span>
+      <span className="wordmark-spare">spare</span>
     </span>
   )
 }

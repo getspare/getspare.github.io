@@ -1,10 +1,10 @@
-// Spare's service worker: offline app shell, and showing reminders.
+// GetSpare's service worker: offline app shell, and showing reminders.
 // In development (registered as /sw.js?dev=1) it leaves page loading alone so hot reload keeps working.
-const CACHE = 'spare-v2'
+const CACHE = 'getspare-v3'
 const DEV = new URL(self.location.href).searchParams.has('dev')
 
 self.addEventListener('install', (e) => {
-  if (!DEV) e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './manifest.webmanifest', './icon-192.png'])))
+  if (!DEV) e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './manifest.webmanifest', './icon-192.png'])))
   self.skipWaiting()
 })
 
@@ -13,19 +13,37 @@ self.addEventListener('activate', (e) => {
   self.clients.claim()
 })
 
+/**
+ * Pages: always from the network when online, so a new release is picked up straight away;
+ * the saved copy is only for offline. Built files have unique names, so they can be served
+ * from the saved copy and refreshed in the background.
+ */
 self.addEventListener('fetch', (e) => {
   if (DEV) return
   const { request } = e
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return
+
+  if (request.mode === 'navigate') {
+    e.respondWith(
+      fetch(request)
+        .then((res) => {
+          if (res.ok) caches.open(CACHE).then((c) => c.put('./', res.clone()))
+          return res
+        })
+        .catch(() => caches.match('./')),
+    )
+    return
+  }
+
   e.respondWith(
     caches.open(CACHE).then(async (cache) => {
-      const cached = await cache.match(request, { ignoreSearch: request.mode === 'navigate' })
+      const cached = await cache.match(request)
       const fresh = fetch(request)
         .then((res) => {
           if (res.ok) cache.put(request, res.clone())
           return res
         })
-        .catch(() => cached || (request.mode === 'navigate' ? cache.match('./') : undefined))
+        .catch(() => cached)
       return cached || fresh
     }),
   )
@@ -59,15 +77,15 @@ async function message(type) {
     case 'morning':
       if (fresh) return s.morning.today
       if (s && s.date === yesterday) return s.morning.tomorrow
-      return { title: 'Good morning', body: 'Open Spare to see what you can spend today.' }
+      return { title: 'Good morning', body: 'Open GetSpare to see what you can spend today.' }
     case 'evening':
       return fresh ? s.evening : { title: 'How did today go?', body: 'Log today’s spends so tomorrow’s number is right.' }
     case 'bills':
-      return (s && s.bills && s.bills[today]) || { title: 'A bill is due tomorrow', body: 'Open Spare to see which one.' }
+      return (s && s.bills && s.bills[today]) || { title: 'A bill is due tomorrow', body: 'Open GetSpare to see which one.' }
     case 'weekly':
-      return fresh ? s.weekly : { title: 'Your week in Spare', body: 'Open Spare to see how the week went.' }
+      return fresh ? s.weekly : { title: 'Your week in GetSpare', body: 'Open GetSpare to see how the week went.' }
     default:
-      return { title: 'Spare', body: 'Notifications are working.' }
+      return { title: 'GetSpare', body: 'Notifications are working.' }
   }
 }
 

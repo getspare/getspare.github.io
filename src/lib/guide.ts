@@ -1,5 +1,5 @@
 /**
- * Spare's money guide. Everything runs on the device from the user's own history:
+ * GetSpare's money guide. Everything runs on the device from the user's own history:
  * it learns favourite places and orders, spots cheaper habits they already have,
  * and turns that into plain advice. It says less while it's still learning.
  */

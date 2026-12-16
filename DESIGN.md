@@ -1,10 +1,10 @@
-# Spare — design direction
+# GetSpare — design direction
 
 ## The one idea
-**See what's left, not what's gone.** Most budget apps show what you spent. Spare shows one number, *what you can still spend today*, and keeps it honest by working it out again after every spend.
+**See what's left, not what's gone.** Most budget apps show what you spent. GetSpare shows one number, *what you can still spend today*, and keeps it honest by working it out again after every spend.
 
 ## Mood board: what I took, and from where
-| Source | Pattern | How Spare uses it |
+| Source | Pattern | How GetSpare uses it |
 |---|---|---|
 | Dribbble, "iOS budget app" | One huge daily-allowance number at the top, soft pastel category tiles | Today screen is a single hero number inside a ring |
 | Dribbble, "liquid glass finance" | Frosted floating controls over content, dark-first cards | Floating glass tab bar, glass sheets, works fully in dark mode |
@@ -33,6 +33,6 @@
 - **Colour:** Apple system colours, with exact light and dark values. Blue is the tint. Green, orange and red are kept for budget status. Each category has one system colour.
 - **Surfaces:** grouped background `#F2F2F7` / `#000`, cards `#FFF` / `#1C1C1E`, corner radius 22 on cards and 12 on rows.
 - **Glass:** blur 24 + saturate 180%, translucent fill, a 0.5px light edge and a soft shadow.
-- **Icons:** SF Symbols can't be used on the web under Apple's licence, so Spare ships its own SF-style line icons (1.75 stroke, rounded caps).
+- **Icons:** SF Symbols can't be used on the web under Apple's licence, so GetSpare ships its own SF-style line icons (1.75 stroke, rounded caps).
 - **Motion:** spring easing `cubic-bezier(.32,.72,0,1)`, sheets slide up, numbers count up to their new value. All of it respects reduced-motion settings.
 - **Appearance:** System, Light or Dark.

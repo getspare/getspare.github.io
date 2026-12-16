@@ -256,7 +256,7 @@ function Compare({ data, now, before }: { data: AppData; now: Period; before: Pe
   )
 }
 
-/** Money set aside since starting Spare: savings goals each period, plus leftovers moved to savings. */
+/** Money set aside since starting GetSpare: savings goals each period, plus leftovers moved to savings. */
 function SavedCard({ data }: { data: AppData }) {
   const { fmt, snap } = useStore()
   const perMonth = snap.breakdown.saving

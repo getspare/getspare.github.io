@@ -1,4 +1,4 @@
-# Spare
+# GetSpare
 
 **See what you can spare today.** Live at [getspare.github.io](https://getspare.github.io).
 

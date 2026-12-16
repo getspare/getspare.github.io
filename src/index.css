@@ -1,5 +1,5 @@
 /* ============================================================
-   Spare: Apple system colours, SF type, Liquid Glass materials
+   GetSpare: Apple system colours, SF type, Liquid Glass materials
    ============================================================ */
 
 :root {
@@ -2314,7 +2314,7 @@ button.row:active {
 }
 
 /* ============================================================
-   Spare: brand and polish
+   GetSpare: brand and polish
    ============================================================ */
 
 .screen > *:not(.ambient):not(.navbar) {
@@ -2455,33 +2455,25 @@ button.row,
 
 /* ---------- Brand ---------- */
 
-.spare-mark {
+.brand-mark {
   display: block;
   overflow: visible;
 }
 
-.spare-mark.is-animated .spare-mark-ring {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: draw-ring 1.3s 0.15s var(--spring) forwards;
+/* The coin drops into the pocket and settles. */
+.brand-mark.is-animated .brand-coin {
+  transform: translateY(-70px);
+  opacity: 0;
+  animation: coin-drop 0.9s 0.25s cubic-bezier(0.34, 1.4, 0.64, 1) forwards;
 }
 
-.spare-mark.is-animated .spare-mark-dot {
-  transform-box: fill-box;
-  transform-origin: center;
-  transform: scale(0);
-  animation: pop-dot 0.6s 1s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-}
-
-@keyframes draw-ring {
-  to {
-    stroke-dashoffset: 0;
+@keyframes coin-drop {
+  60% {
+    opacity: 1;
   }
-}
-
-@keyframes pop-dot {
   to {
-    transform: scale(1);
+    transform: none;
+    opacity: 1;
   }
 }
 
@@ -2494,11 +2486,11 @@ button.row,
 .welcome-glow {
   position: absolute;
   inset: -40%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--green) 28%, transparent), transparent 62%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--indigo) 30%, transparent), color-mix(in srgb, #ffc53d 8%, transparent) 40%, transparent 64%);
   animation: breathe 6s ease-in-out infinite;
 }
 
-.welcome-art .spare-mark {
+.welcome-art .brand-mark {
   position: relative;
 }
 
@@ -2509,15 +2501,21 @@ button.row,
   letter-spacing: -1.5px;
 }
 
-.spare-lockup {
+.wordmark {
   display: inline-flex;
-  align-items: center;
-  gap: 0.3em;
+  align-items: baseline;
+  font-family: var(--rounded);
+  letter-spacing: -0.035em;
+  line-height: 1;
 }
 
-.spare-word {
-  font: 800 1em var(--rounded);
-  letter-spacing: -0.03em;
+.wordmark-get {
+  font-weight: 500;
+  color: var(--indigo);
+}
+
+.wordmark-spare {
+  font-weight: 800;
 }
 
 .about {
@@ -2545,12 +2543,9 @@ button.row,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .spare-mark.is-animated .spare-mark-ring {
-    stroke-dashoffset: 0;
-  }
-
-  .spare-mark.is-animated .spare-mark-dot {
+  .brand-mark.is-animated .brand-coin {
     transform: none;
+    opacity: 1;
   }
 }
 

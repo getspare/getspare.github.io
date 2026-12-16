@@ -20,6 +20,23 @@ export interface ImportRow {
   reason?: string
   /** The routine that labelled it */
   routine?: string
+  /** A payment to a person (not a shop or brand), so it can be tagged with "Who is this?" */
+  person?: string
+  /** Paying back money owed to a friend: the split it pays off */
+  split?: string
+  /** A plan item it belongs to (rent, send home, a Pay Later bill…), so it isn't counted again */
+  planned?: string
+}
+
+/** Whole-phrase match in normalised text: "AMIT" matches "PAID TO AMIT" but not "AMIT GOYAL". */
+const hasPhrase = (text: string, phrase: string) => {
+  const p = normal(phrase).trim()
+  return p.length >= 3 && text.includes(` ${p} `)
+}
+
+/** The name shown on a statement line, for matching people: "Paid to A Person" → "A Person". */
+export function payeeOf(description: string): string {
+  return cleanName(description)
 }
 
 /** Company and payment names that don't look like the brand, as they appear on statements. */
@@ -93,10 +110,11 @@ const KEYWORDS: [RegExp, CategoryId][] = [
 
 const SKIP: [RegExp, string][] = [
   [/\bSELF\b|OWN\s*A\/?C|TO\s*SELF|SELF\s*TRANSFER|SWEEP/, 'Transfer between your own accounts'],
-  [/CREDIT\s*CARD|CC\s*(BILL|PAYMENT)|CARD\s*BILL|CRED\b|CRED\s*CLUB|AUTOPAY.*CARD/, 'Card bill: the spends were counted when you used the card'],
-  [/PAY\s*LATER|PAYLATER|LAZYPAY|\bSIMPL\b|FLIPKART\s*PAY\s*LATER|POSTPE/, 'Pay Later bill: the spends were counted when you bought'],
   [/ZERODHA|GROWW|UPSTOX|KUVERA|COIN\b|MUTUAL\s*FUND|\bMF\b|\bSIP\b|\bPPF\b|\bNPS\b|RD\s*INST|FIXED\s*DEP|\bFD\b|SMALLCASE|INDMONEY/, 'Investment: part of your savings'],
 ]
+
+/** Repayments of credit you took elsewhere. Planned ones are cut out; unplanned ones count as spending. */
+const CREDIT_BILL = /CREDIT\s*CARD|CC\s*(BILL|PAYMENT)|CARD\s*BILL|\bCRED\b|CRED\s*CLUB|AUTOPAY.*CARD|PAY\s*LATER|PAYLATER|LAZYPAY|\bSIMPL\b|POSTPE|\bEMI\b|LOAN/
 
 const normal = (s: string) => ` ${s.toUpperCase().replace(/[^A-Z0-9&]+/g, ' ').replace(/\s+/g, ' ').trim()} `
 
@@ -142,45 +160,102 @@ function brandFor(text: string): string | undefined {
 export function classify(txns: RawTxn[], data: AppData): ImportRow[] {
   const plan = data.plan.filter((p) => p.kind !== 'income')
   const routines = routinesOf(data)
+  const owed = data.splits.filter((x) => !x.settledOn)
+  const paidSoFar = new Map<string, number>()
+  for (const e of data.expenses) if (e.split) paidSoFar.set(e.split, (paidSoFar.get(e.split) ?? 0) + e.amount)
+
+  // A plan item claims a line when one of its "Paid to" names, or its own name, appears in it.
+  const planFor = (text: string) =>
+    plan.find((p) => (p.payee ?? '').split(',').some((w) => hasPhrase(text, w))) ?? plan.find((p) => p.name.trim().split(/\s+/).length >= 2 && hasPhrase(text, p.name))
+
   return txns.map((t, i) => {
     const text = normal(t.description)
-    const base = { key: `${t.date}-${i}`, date: t.date, time: t.time, amount: Math.round(t.amount * 100) / 100 }
+    const base = { key: `${t.date}-${i}-${Math.round(t.amount * 100)}`, date: t.date, time: t.time, amount: Math.round(t.amount * 100) / 100 }
+    const name0 = cleanName(t.description)
 
-    if (t.type === 'credit') return { ...base, name: cleanName(t.description), category: 'other' as CategoryId, include: false, reason: 'Money in, not a spend' }
-    if (t.type === 'transfer') return { ...base, name: cleanName(t.description), category: 'other' as CategoryId, include: false, reason: 'Transfer between your own accounts' }
-    for (const [re, reason] of SKIP) if (re.test(text)) return { ...base, name: cleanName(t.description), category: 'other' as CategoryId, include: false, reason }
+    if (t.type === 'credit') return { ...base, name: name0, category: 'other' as CategoryId, include: false, reason: 'Money in, not a spend' }
+    if (t.type === 'transfer') return { ...base, name: name0, category: 'other' as CategoryId, include: false, reason: 'Transfer between your own accounts' }
+    for (const [re, reason] of SKIP) if (re.test(text)) return { ...base, name: name0, category: 'other' as CategoryId, include: false, reason }
 
-    // Payments to someone named on a plan item (a parent for "Send home", a landlord for rent) are already set aside.
-    const toPlan = plan.find((p) => p.payee && p.payee.split(',').map((w) => w.trim().toUpperCase()).filter((w) => w.length >= 3).some((w) => text.includes(` ${w}`)))
-    if (toPlan) return { ...base, name: toPlan.name, category: 'bills' as CategoryId, include: false, reason: `${toPlan.name}: already set aside in your plan` }
-
-    const known = brandFor(text)
-
-    // Your routines label what the bank shows only as a name. A known brand still wins.
-    if (!known) {
-      // With no times on the statement, a payment to a person (no shop words) can still match a routine by amount and day.
-      const person = !KEYWORDS.some(([re]) => re.test(text)) && !/\bATM\b|CASH/.test(text)
-      const r = matchRoutine(routines, { date: t.date, time: t.time, amount: t.amount, text, noTimeOk: !t.time && person })
-      if (r) return { ...base, name: r.merchant ? findMerchant(r.merchant)?.name ?? r.name : r.name, category: r.category, merchant: r.merchant, include: true, routine: r.name }
+    // 1. Something already in your plan: rent to your landlords, home to your family, a Pay Later bill…
+    const toPlan = planFor(text)
+    if (toPlan) {
+      const diff = t.amount - toPlan.amount
+      const note = diff > toPlan.amount * 0.05 && toPlan.amount > 0 && !(toPlan.payee ?? '').includes(',') ? ` (more than the ${Math.round(toPlan.amount)} planned)` : ''
+      const label = name0.toLowerCase() === toPlan.name.toLowerCase() ? toPlan.name : `${toPlan.name} · ${name0}`
+      return { ...base, name: label, category: 'bills' as CategoryId, include: false, planned: toPlan.id, person: name0, reason: `${toPlan.name}: already set aside in your plan${note}` }
     }
 
-    const brand = known
-    const m = findMerchant(brand)
+    // 2. Paying back a friend you owe.
+    const friend = owed.find((x) => hasPhrase(text, x.friend) && t.amount <= x.amount - (paidSoFar.get(x.id) ?? 0) + 1)
+    if (friend) {
+      paidSoFar.set(friend.id, (paidSoFar.get(friend.id) ?? 0) + t.amount)
+      return { ...base, name: `Paid back ${friend.friend}`, category: 'friends' as CategoryId, include: true, split: friend.id, person: name0 }
+    }
+
+    const known = brandFor(text)
+    const isCash = /\bATM\b|CASH\s*(WDL|WITHDRAW)|NWD\b/.test(text)
+    const shopWords = KEYWORDS.some(([re]) => re.test(text))
+    const person = !known && !shopWords && !isCash && !CREDIT_BILL.test(text) ? name0 : undefined
+
+    // 3. A card or Pay Later repayment that isn't in your plan: it's real spending you haven't counted elsewhere.
+    if (CREDIT_BILL.test(text)) {
+      const m = findMerchant(known)
+      return { ...base, name: name0, category: 'bills' as CategoryId, merchant: m && m.category === 'bills' ? m.id : undefined, include: true, reason: 'Counted as spending. If it’s a monthly bill, add it to Credits in Plan.' }
+    }
+
+    // 4. Your routines label what the bank shows only as a name. A known brand still wins.
+    if (!known) {
+      const r = matchRoutine(routines, { date: t.date, time: t.time, amount: t.amount, text, noTimeOk: !t.time && !!person })
+      if (r) return { ...base, name: r.merchant ? findMerchant(r.merchant)?.name ?? r.name : r.name, category: r.category, merchant: r.merchant, include: true, routine: r.name, person }
+    }
+
+    const m = findMerchant(known)
     let category: CategoryId = m?.category ?? 'other'
     if (!m) for (const [re, c] of KEYWORDS) if (re.test(text)) {
       category = c
       break
     }
-    const isCash = /\bATM\b|CASH\s*(WDL|WITHDRAW)|NWD\b/.test(text)
-    const name = m?.name ?? (isCash ? 'Cash withdrawal' : cleanName(t.description))
+    const name = m?.name ?? (isCash ? 'Cash withdrawal' : name0)
 
-    // A payment the size of a planned bill (rent, EMI, SIP…) is already set aside in Plan.
-    // Only for sizeable payments to someone who isn't a known brand, and never for cash withdrawals.
-    const planned = !brand && !isCash && t.amount >= 1000 ? plan.find((p) => Math.abs(p.amount - t.amount) <= Math.max(1, p.amount * 0.02)) : undefined
-    if (planned) return { ...base, name, category: 'bills' as CategoryId, merchant: brand, include: false, reason: `Looks like ${planned.name}, already in your plan` }
+    // 5. A big payment to a person that exactly matches one plan item with nobody named yet: a likely guess, shown as one.
+    if (person && t.amount >= 2000) {
+      const same = plan.filter((p) => !p.payee && Math.abs(p.amount - t.amount) <= Math.max(1, p.amount * 0.01))
+      if (same.length === 1) return { ...base, name, category: 'bills' as CategoryId, include: false, planned: same[0].id, person, reason: `Looks like ${same[0].name}. Tap “Who is this?” to confirm.` }
+    }
 
-    return { ...base, name, category, merchant: brand, include: true }
+    return { ...base, name, category, merchant: known, include: true, person }
   })
+}
+
+export interface SalaryGuess {
+  /** Day of the month it usually arrives */
+  day: number
+  amount: number
+  count: number
+}
+
+/**
+ * Finds your salary among the money that came in: lines that say salary or payroll,
+ * or credits close to the salary you entered. Used to suggest the right payday.
+ */
+export function findSalary(txns: RawTxn[], data: AppData): SalaryGuess | null {
+  const salary = data.settings.salary
+  const hits = txns.filter((t) => {
+    if (t.type !== 'credit') return false
+    const text = normal(t.description)
+    if (/SALARY|\bSAL\b|PAYROLL|STIPEND/.test(text)) return true
+    return salary > 0 && t.amount >= salary * 0.7 && t.amount <= salary * 1.3
+  })
+  if (!hits.length) return null
+  const days = new Map<number, number>()
+  for (const h of hits) {
+    const d = Number(h.date.slice(8, 10))
+    days.set(d, (days.get(d) ?? 0) + 1)
+  }
+  const [day] = [...days.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]
+  const amounts = hits.map((h) => h.amount).sort((a, b) => a - b)
+  return { day, amount: amounts[Math.floor(amounts.length / 2)], count: hits.length }
 }
 
 /** Marks lines that match a spend you already logged (same day, same amount) so they aren't added twice. */

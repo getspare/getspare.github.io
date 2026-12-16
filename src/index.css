@@ -4200,3 +4200,96 @@ html.app-entering #root {
 .routines-empty {
   padding: 12px 16px 4px;
 }
+
+.import-who {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  margin-right: 10px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--fill);
+  color: var(--blue);
+}
+
+.import-main {
+  padding-right: 8px;
+}
+
+.import-payday {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.import-payday div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.import-payday span {
+  font-size: 14px;
+  line-height: 19px;
+  color: var(--label-2);
+}
+
+.import-payday .btn-tinted {
+  align-self: flex-start;
+}
+
+.import-who-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+}
+
+.import-who-panel .sheet-backdrop {
+  opacity: 1;
+}
+
+.import-who-card {
+  position: absolute;
+  left: 50%;
+  bottom: calc(8px + var(--safe-bottom));
+  width: min(100% - 16px, 500px);
+  transform: translateX(-50%);
+  max-height: 80dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px 4px 16px;
+  border-radius: 30px;
+  background: var(--bg);
+  animation: rise-soft 0.35s var(--spring);
+}
+
+[data-theme='dark'] .import-who-card {
+  background: #1c1c1e;
+}
+
+.import-who-card > strong,
+.import-who-card > .muted {
+  padding: 0 18px;
+}
+
+.import-who-card > strong {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.import-who-card > .muted {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.import-who-card .group {
+  margin: 6px 12px;
+}
+
+[data-theme='dark'] .import-who-card .group {
+  background: var(--bg-elev-2);
+}

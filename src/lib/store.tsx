@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AppData, Challenge, Expense, OneOff, PlanItem, Routine, Settings, Split } from './types'
 import { todayISO } from './dates'
-import { absorbHistory, closeAll, pendingCloses, releaseHistory, snapshot, type Snapshot } from './budget'
+import { absorbHistory, closeAll, pendingCloses, rebuildHistory, releaseHistory, snapshot, type Snapshot } from './budget'
 import { money, uid } from './format'
 
 import { sampleData } from './sample'
@@ -170,7 +170,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     startChallenge: (c) => setData((d) => ({ ...d, challenges: [...(d.challenges ?? []), { ...c, id: uid() }] })),
     endChallenge: (id) => setData((d) => ({ ...d, challenges: (d.challenges ?? []).filter((x) => x.id !== id) })),
     deleteSplit: (id) => setData((d) => ({ ...d, splits: d.splits.filter((x) => x.id !== id) })),
-    updateSettings: (s) => setData((d) => ({ ...d, settings: { ...d.settings, ...s } })),
+    updateSettings: (s) =>
+      setData((d) => {
+        const next = { ...d, settings: { ...d.settings, ...s } }
+        return s.payday != null && s.payday !== d.settings.payday ? rebuildHistory(next, today) : next
+      }),
     finishOnboarding: (settings, plan, splits) =>
       setData((d) => ({
         ...d,

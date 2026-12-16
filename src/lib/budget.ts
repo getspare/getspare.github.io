@@ -409,13 +409,25 @@ export function absorbHistory(data: AppData, today: string): AppData {
   const earliest = data.expenses.reduce<string | null>((a, e) => (!a || e.date < a ? e.date : a), null)
   if (!earliest || earliest >= data.startedOn) return data
   const joinedOn = data.joinedOn ?? data.startedOn
-  const joinedCycle = cycleFor(joinedOn, data.settings.payday).start
-  let next: AppData = { ...data, startedOn: earliest, joinedOn }
+  return fillHistory({ ...data, startedOn: earliest, joinedOn }, today)
+}
+
+/** Records every finished period before you joined as history. */
+function fillHistory(data: AppData, today: string): AppData {
+  if (!data.joinedOn) return data
+  const joinedCycle = cycleFor(data.joinedOn, data.settings.payday).start
+  let next = data
   for (const p of pendingCloses(next, today)) {
     if (p.cycle.start >= joinedCycle) continue
     next = { ...next, closes: [...next.closes, { start: p.cycle.start, leftover: cycleLeftover(next, p.cycle), choice: 'history' }] }
   }
   return next
+}
+
+/** After payday changes, the periods move: redo the history months so none are stale or missing. */
+export function rebuildHistory(data: AppData, today: string): AppData {
+  if (!data.joinedOn) return data
+  return fillHistory({ ...data, closes: data.closes.filter((c) => c.choice !== 'history') }, today)
 }
 
 /** Undo absorbHistory once imported spends are removed. */

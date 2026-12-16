@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { parseStatement, NeedsPassword, Unreadable, type ParseResult } from '../lib/statement'
-import { classify, markDuplicates, type ImportRow } from '../lib/categorize'
+import { classify, findSalary, markDuplicates, type ImportRow } from '../lib/categorize'
+import { ordinal } from '../lib/dates'
 import { CATEGORIES } from '../lib/categories'
 import { merchant } from '../lib/merchants'
 import { addDays, fmtDayMonth, fromISO } from '../lib/dates'
@@ -17,7 +18,7 @@ const monthName = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numer
 
 /** Settings → Import a statement. Reads the file on this phone, then lets you review before adding anything. */
 export function ImportFlow({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
-  const { data, today, fmt, importExpenses } = useStore()
+  const { data, today, fmt, importExpenses, savePlanItem, updateSettings } = useStore()
   const { toast } = useOverlay()
   const file = useRef<HTMLInputElement>(null)
   const [stage, setStage] = useState<Stage>('pick')
@@ -26,7 +27,20 @@ export function ImportFlow({ onBack, onDone }: { onBack: () => void; onDone: () 
   const [wrongPassword, setWrongPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<ParseResult | null>(null)
-  const [rows, setRows] = useState<ImportRow[]>([])
+  // Your changes on top of the automatic sorting. Rows are re-sorted whenever your plan changes,
+  // so tagging someone as Rent updates every line paid to them.
+  const [overrides, setOverrides] = useState<Record<string, { include?: boolean; category?: CategoryId }>>({})
+  const [tagging, setTagging] = useState<ImportRow | null>(null)
+  const rows = useMemo<ImportRow[]>(() => {
+    if (!result) return []
+    return markDuplicates(classify(result.txns, data), data.expenses).map((r) => {
+      const o = overrides[r.key]
+      if (!o) return r
+      const category = o.category ?? r.category
+      return { ...r, include: o.include ?? r.include, category, merchant: o.category && r.merchant && merchant(r.merchant)?.category !== o.category ? undefined : r.merchant }
+    })
+  }, [result, data, overrides])
+  const salary = useMemo(() => (result ? findSalary(result.txns, data) : null), [result, data])
   const [range, setRange] = useState<Range>('6')
 
   const read = async (f: File, pw?: string) => {
@@ -35,7 +49,7 @@ export function ImportFlow({ onBack, onDone }: { onBack: () => void; onDone: () 
     try {
       const r = await parseStatement(f, pw)
       setResult(r)
-      setRows(markDuplicates(classify(r.txns, data), data.expenses))
+      setOverrides({})
       setStage('review')
       setPassword('')
     } catch (e) {
@@ -62,15 +76,30 @@ export function ImportFlow({ onBack, onDone }: { onBack: () => void; onDone: () 
     return [...m.entries()]
   }, [visible])
 
-  const toggle = (key: string) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, include: !r.include } : r)))
-  const setCategory = (key: string, c: CategoryId) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, category: c, merchant: r.merchant && merchant(r.merchant)?.category === c ? r.merchant : undefined } : r)))
+  const toggle = (key: string) => setOverrides((o) => ({ ...o, [key]: { ...o[key], include: !(rows.find((r) => r.key === key)?.include ?? false) } }))
+  const setCategory = (key: string, c: CategoryId) => setOverrides((o) => ({ ...o, [key]: { ...o[key], category: c } }))
+
+  /** "Who is this?": remember the person on a plan item, or forget them so their payments count as spending. */
+  const tagAs = (row: ImportRow, planId: string | null) => {
+    const who = row.person?.trim()
+    if (!who) return
+    const strip = (payee?: string) => (payee ?? '').split(',').map((w) => w.trim()).filter((w) => w && w.toLowerCase() !== who.toLowerCase())
+    for (const p of data.plan) {
+      const names = strip(p.payee)
+      const want = p.id === planId ? [...names, who] : names
+      if (want.join(',') !== (p.payee ?? '').split(',').map((w) => w.trim()).filter(Boolean).join(',')) savePlanItem({ ...p, payee: want.join(', ') || undefined })
+    }
+    // Clear manual choices for this person's lines so the new rule applies to all of them.
+    setOverrides((o) => Object.fromEntries(Object.entries(o).filter(([k]) => rows.find((x) => x.key === k)?.person?.toLowerCase() !== who.toLowerCase())))
+    setTagging(null)
+  }
 
   const doImport = () => {
     const n = importExpenses(
       chosen.map((r) => {
         const d = fromISO(r.date)
         d.setHours(r.time?.[0] ?? 12, r.time?.[1] ?? 0)
-        return { amount: r.amount, date: r.date, createdAt: d.getTime(), note: r.merchant ? '' : r.name, category: r.category, merchant: r.merchant }
+        return { amount: r.amount, date: r.date, createdAt: d.getTime(), note: r.merchant ? '' : r.name, category: r.category, merchant: r.merchant, split: r.split }
       }),
     )
     toast(`Imported ${n} ${n === 1 ? 'spend' : 'spends'}`)
@@ -136,6 +165,19 @@ export function ImportFlow({ onBack, onDone }: { onBack: () => void; onDone: () 
             {visible.length - chosen.length > 0 ? ` · ${visible.length - chosen.length} left out` : ''}
           </span>
         </div>
+        {salary && salary.day !== data.settings.payday && (
+          <div className="card import-payday">
+            <div>
+              <strong>Your salary lands on the {ordinal(salary.day)}</strong>
+              <span>
+                Found {salary.count} salary {salary.count === 1 ? 'payment' : 'payments'} of about {fmt(salary.amount)}. GetSpare thinks your payday is the {ordinal(data.settings.payday)}, so spends before your salary would land in the wrong month.
+              </span>
+            </div>
+            <button type="button" className="btn-tinted" onClick={() => updateSettings({ payday: salary.day })}>
+              Use the {ordinal(salary.day)}
+            </button>
+          </div>
+        )}
         <div className="pad">
           <Segmented
             label="Period"
@@ -187,12 +229,48 @@ export function ImportFlow({ onBack, onDone }: { onBack: () => void; onDone: () 
                       <span className="row-value">{fmt(r.amount)}</span>
                       <span className={`import-check ${r.include ? 'is-on' : ''}`}>{r.include && <Icon name="check" size={14} strokeWidth={2.6} />}</span>
                     </button>
+                    {r.person && (
+                      <button type="button" className="import-who" onClick={() => setTagging(r)} aria-label={`Who is ${r.person}?`}>
+                        <Icon name="person" size={15} strokeWidth={2.2} />
+                      </button>
+                    )}
                   </div>
                 )
               })}
             </div>
           </section>
         ))}
+        {tagging && (
+          <div className="import-who-panel" role="dialog" aria-label={`Who is ${tagging.person}?`}>
+            <div className="sheet-backdrop" onClick={() => setTagging(null)} />
+            <div className="import-who-card">
+              <strong>Who is {tagging.person}?</strong>
+              <span className="muted">Every payment to them, now and in future imports, follows this.</span>
+              <div className="group">
+                {data.plan
+                  .filter((p) => p.kind !== 'income')
+                  .map((p) => (
+                    <button key={p.id} type="button" className="row" onClick={() => tagAs(tagging, p.id)}>
+                      <span className="row-body">
+                        <span className="row-title">{p.name}</span>
+                        <span className="row-sub">{p.kind === 'fixed' ? 'Fixed cost' : p.kind === 'credit' ? 'Credit' : 'Savings'} · already set aside, not counted again</span>
+                      </span>
+                      {tagging.planned === p.id && <Icon name="check" size={18} strokeWidth={2.4} className="row-chevron" />}
+                    </button>
+                  ))}
+                <button type="button" className="row" onClick={() => tagAs(tagging, null)}>
+                  <span className="row-body">
+                    <span className="row-title">Just spending</span>
+                    <span className="row-sub">Count payments to them as everyday spends</span>
+                  </span>
+                  {!tagging.planned && <Icon name="check" size={18} strokeWidth={2.4} className="row-chevron" />}
+                </button>
+              </div>
+              <span className="muted">Missing something, like “Family”? Add it in Plan first, then tag them here.</span>
+            </div>
+          </div>
+        )}
+
         <div className="import-bar">
           <button type="button" className="btn-primary" disabled={!chosen.length} onClick={doImport}>
             Import {chosen.length} {chosen.length === 1 ? 'Spend' : 'Spends'}

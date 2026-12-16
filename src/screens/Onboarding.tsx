@@ -94,10 +94,10 @@ export function Onboarding() {
       <div className="onb onb-welcome">
         <div className="welcome-art">
           <div className="welcome-glow" />
-          <BrandMark size={176} animate />
+          <BrandMark size={128} animate />
         </div>
         <h1 className="welcome-title">
-          <Wordmark size={50} />
+          <Wordmark size={44} />
         </h1>
         <p className="welcome-sub">See what you can spare today.</p>
         <ul className="welcome-points">

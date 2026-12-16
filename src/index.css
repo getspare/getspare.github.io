@@ -2456,21 +2456,28 @@ button.row,
 /* ---------- Brand ---------- */
 
 .brand-mark {
-  display: block;
-  overflow: visible;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, #2c2c2e, #0a0a0b);
+  box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.45), inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
+  flex: none;
 }
 
-/* The coin drops into the pocket and settles. */
-.brand-mark.is-animated .brand-coin {
-  transform: translateY(-70px);
+/* The two halves of the S slide together. */
+.brand-mark.is-animated .brand-top {
+  transform: translateX(-28px);
   opacity: 0;
-  animation: coin-drop 0.9s 0.25s cubic-bezier(0.34, 1.4, 0.64, 1) forwards;
+  animation: half-in 0.8s 0.2s var(--spring) forwards;
 }
 
-@keyframes coin-drop {
-  60% {
-    opacity: 1;
-  }
+.brand-mark.is-animated .brand-bottom {
+  transform: translateX(28px);
+  opacity: 0;
+  animation: half-in 0.8s 0.32s var(--spring) forwards;
+}
+
+@keyframes half-in {
   to {
     transform: none;
     opacity: 1;
@@ -2486,7 +2493,7 @@ button.row,
 .welcome-glow {
   position: absolute;
   inset: -40%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--indigo) 30%, transparent), color-mix(in srgb, #ffc53d 8%, transparent) 40%, transparent 64%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--label) 10%, transparent), transparent 62%);
   animation: breathe 6s ease-in-out infinite;
 }
 
@@ -2502,20 +2509,10 @@ button.row,
 }
 
 .wordmark {
-  display: inline-flex;
-  align-items: baseline;
-  font-family: var(--rounded);
-  letter-spacing: -0.035em;
+  font-family: var(--font);
+  font-weight: 700;
+  letter-spacing: -0.03em;
   line-height: 1;
-}
-
-.wordmark-get {
-  font-weight: 500;
-  color: var(--indigo);
-}
-
-.wordmark-spare {
-  font-weight: 800;
 }
 
 .about {
@@ -2543,7 +2540,8 @@ button.row,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .brand-mark.is-animated .brand-coin {
+  .brand-mark.is-animated .brand-top,
+  .brand-mark.is-animated .brand-bottom {
     transform: none;
     opacity: 1;
   }

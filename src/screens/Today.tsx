@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
 import { cycleLeftover, moodFor, pendingCloses, tomorrowAtLeast, upcoming, type DayStatus, type Mood, type Snapshot } from '../lib/budget'
 import { addDays, fmtDayMonth, fmtWeekday, fromISO, ordinal } from '../lib/dates'
@@ -15,6 +15,18 @@ import type { Expense } from '../lib/types'
 
 const MOOD_COLOR: Record<Mood, string> = { good: 'var(--green)', tight: 'var(--orange)', over: 'var(--red)' }
 const FALLBACK_SPOTS = ['swiggy', 'blinkit', 'uber', 'zomato', 'zepto', 'amazon']
+
+/** The ring scales with the screen: 272px on most phones, smaller on narrow ones. */
+function useRingSize(): number {
+  const calc = () => Math.round(Math.max(200, Math.min(272, window.innerWidth - 88)))
+  const [size, setSize] = useState(calc)
+  useEffect(() => {
+    const on = () => setSize(calc())
+    window.addEventListener('resize', on)
+    return () => window.removeEventListener('resize', on)
+  }, [])
+  return size
+}
 
 function greeting(): string {
   const h = new Date().getHours()
@@ -49,6 +61,7 @@ export function Today({ onEdit, onQuickAdd, onOpenGuide }: { onEdit: (e: Expense
   }, [data.expenses])
 
   const tip = useMemo(() => nudges(data, snap, fmt)[0], [data, snap, fmt])
+  const ringSize = useRingSize()
   const tomorrow = tomorrowAtLeast(status)
   const fraction = broke ? 1 : over ? -status.left / Math.max(1, status.limit) : status.left / Math.max(1, status.limit)
 
@@ -88,7 +101,7 @@ export function Today({ onEdit, onQuickAdd, onOpenGuide }: { onEdit: (e: Expense
       )}
 
       <div className="hero">
-        <Ring fraction={fraction} mood={mood} size={272} stroke={28}>
+        <Ring fraction={fraction} mood={mood} size={ringSize} stroke={Math.round(ringSize * 0.103)}>
           <span className="ring-label">{broke ? 'Budget used' : over ? 'Over today' : 'Left today'}</span>
           <Money value={broke ? status.remainingBefore - status.spent : Math.abs(status.left)} currency={cur} animate className="ring-amount" />
           <span className="ring-of">of {fmt(Math.max(0, status.limit))}</span>

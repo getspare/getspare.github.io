@@ -3775,3 +3775,232 @@ button.row,
   box-shadow: inset 0 0 0 2px var(--cyan);
   background: color-mix(in srgb, var(--cyan) 12%, var(--bg-elev));
 }
+
+/* ============================================================
+   Small and short screens
+   ============================================================ */
+
+/* Never let anything push the page sideways. */
+html,
+body {
+  overflow-x: clip;
+}
+
+.hero {
+  overflow-x: clip;
+}
+
+.ring-amount {
+  font-size: clamp(40px, 13vw, 54px);
+}
+
+/* ---------- Add sheet on any phone ---------- */
+
+/* Rows keep their height; the top part scrolls and the keypad stays put. */
+.spend {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.spend > * {
+  flex-shrink: 0;
+}
+
+.spend-bottom {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--bg);
+  box-shadow: 0 -10px 16px -12px rgba(0, 0, 0, 0.35);
+}
+
+[data-theme='dark'] .spend-bottom {
+  background: #1c1c1e;
+}
+
+.amount {
+  font-size: min(var(--fs, 76px), 19vw, 10.5vh);
+}
+
+/* Narrow phones (iPhone SE 1st gen, small Androids): the note gets its own line. */
+@media (max-width: 359px) {
+  .note-row {
+    flex-wrap: wrap;
+  }
+
+  .note-input {
+    flex-basis: 100%;
+  }
+
+  .date-chips {
+    flex: 1;
+  }
+
+  .date-chips button,
+  .date-pick {
+    flex: 1;
+  }
+}
+
+/* Short phones (SE, mini, small Androids, or with the browser bars showing). */
+@media (max-height: 760px) {
+  .sheet-bar {
+    padding-bottom: 4px;
+  }
+
+  .amount {
+    padding-top: 2px;
+  }
+
+  .consequence {
+    margin: 2px 0 8px;
+  }
+
+  .chips-scroll {
+    padding-bottom: 8px;
+  }
+
+  .cat-chip {
+    height: 36px;
+  }
+
+  .brand-scroll {
+    padding-bottom: 6px;
+  }
+
+  .brand-chip .mlogo {
+    width: 38px !important;
+    height: 38px !important;
+  }
+
+  .payback {
+    padding-bottom: 8px;
+  }
+
+  .suggest {
+    display: none;
+  }
+
+  .spend-bottom {
+    padding-top: 6px;
+  }
+
+  .key {
+    height: clamp(40px, 6.6vh, 56px);
+    font-size: 26px;
+  }
+
+  .keypad {
+    margin-bottom: 8px;
+  }
+
+  .spend .btn-primary {
+    height: 48px;
+  }
+}
+
+/* ---------- Narrow phones elsewhere ---------- */
+
+@media (max-width: 359px) {
+  .stats {
+    gap: 8px;
+  }
+
+  .stat {
+    padding: 12px 10px;
+  }
+
+  .stat-label {
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .stat-label .stat-glyph {
+    display: none;
+  }
+
+  .stat-value {
+    font-size: 21px;
+  }
+
+  .tabbar-wrap {
+    width: calc(100% - 20px);
+    gap: 8px;
+  }
+
+  .tabbar {
+    height: 58px;
+  }
+
+  .fab {
+    width: 58px;
+    height: 58px;
+  }
+
+  .tab {
+    font-size: 9.5px;
+  }
+
+  .large-title h1 {
+    font-size: 30px;
+  }
+
+  .card,
+  .group {
+    margin-left: 12px;
+    margin-right: 12px;
+  }
+
+  .stats,
+  .week {
+    margin-left: 12px;
+    margin-right: 12px;
+  }
+
+  .month-value,
+  .flow-value {
+    font-size: 26px;
+  }
+
+  .avg-value,
+  .saved-value,
+  .save-year {
+    font-size: 28px;
+  }
+
+  .whatif-out .money,
+  .nudge-impact .money {
+    font-size: 16px;
+  }
+
+  .heat-grid {
+    grid-template-columns: 14px repeat(5, 1fr);
+    gap: 3px;
+  }
+
+  .heat-col {
+    font-size: 9px;
+  }
+
+  .compare-top b {
+    font-size: 21px;
+  }
+
+  .split-legend {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* The app settles in as the splash opens out. */
+html.app-entering #root {
+  animation: app-enter 0.6s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+@keyframes app-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}

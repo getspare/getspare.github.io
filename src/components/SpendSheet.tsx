@@ -156,7 +156,7 @@ function SpendForm({ onClose, editing, initialBrand, onAdded }: { onClose: () =>
         )}
       </div>
 
-      <div className={`amount ${shake ? 'is-shaking' : ''} ${amount ? '' : 'is-empty'}`} style={{ fontSize }} aria-live="polite">
+      <div className={`amount ${shake ? 'is-shaking' : ''} ${amount ? '' : 'is-empty'}`} style={{ ['--fs' as string]: `${fontSize}px` }} aria-live="polite">
         <span className="amount-sym">{currencySymbol(cur)}</span>
         {amount || '0'}
       </div>

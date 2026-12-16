@@ -13,8 +13,117 @@
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>GetSpare</title>
+    <script>
+      // Pick light or dark before anything paints, so the splash and app never flash the wrong colour.
+      try {
+        var key = sessionStorage.getItem('spare.sample.on') === '1' ? 'spare.sample' : 'daily.v1'
+        var mode = (JSON.parse(localStorage.getItem(key) || '{}').settings || {}).appearance || 'system'
+        var dark = mode === 'dark' || (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      } catch (e) {}
+    </script>
+    <style>
+      /* Splash: the S logo hums, then the app opens out of it. Kept here so it shows instantly. */
+      #splash {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #f2f2f7;
+        transition: opacity 0.5s cubic-bezier(0.32, 0.72, 0, 1);
+        animation: splash-failsafe 0.4s 8s forwards;
+      }
+      [data-theme='dark'] #splash {
+        background: #000;
+      }
+      .splash-icon {
+        position: relative;
+        width: 104px;
+        height: 104px;
+        border-radius: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(180deg, #2c2c2e, #0a0a0b);
+        box-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.5), inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+        animation: splash-hum 1.6s ease-in-out infinite;
+        transition: transform 0.55s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.45s;
+      }
+      .splash-icon svg {
+        width: 62px;
+        height: 62px;
+      }
+      .splash-icon .t {
+        animation: splash-t 1.6s ease-in-out infinite;
+      }
+      .splash-icon .b {
+        animation: splash-b 1.6s ease-in-out infinite;
+      }
+      .splash-ring {
+        position: absolute;
+        inset: 0;
+        border-radius: 30px;
+        border: 1.5px solid rgba(60, 60, 67, 0.35);
+        animation: splash-ring 1.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+        pointer-events: none;
+      }
+      [data-theme='dark'] .splash-ring {
+        border-color: rgba(235, 235, 245, 0.28);
+      }
+      .splash-ring.r2 {
+        animation-delay: 0.8s;
+      }
+      @keyframes splash-hum {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.045); }
+      }
+      @keyframes splash-t {
+        0%, 100% { transform: translateX(0); }
+        50% { transform: translateX(-5px); }
+      }
+      @keyframes splash-b {
+        0%, 100% { transform: translateX(0); }
+        50% { transform: translateX(5px); }
+      }
+      @keyframes splash-ring {
+        from { transform: scale(1); opacity: 0.9; }
+        to { transform: scale(1.9); opacity: 0; }
+      }
+      @keyframes splash-failsafe {
+        to { opacity: 0; visibility: hidden; }
+      }
+      /* Opening into the app */
+      #splash.is-leaving {
+        opacity: 0;
+        pointer-events: none;
+      }
+      #splash.is-leaving .splash-icon {
+        animation: none;
+        transform: scale(9);
+        opacity: 0;
+      }
+      #splash.is-leaving .splash-ring {
+        display: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .splash-icon, .splash-icon .t, .splash-icon .b, .splash-ring { animation: none !important; }
+        .splash-ring { display: none; }
+      }
+    </style>
   </head>
   <body>
+    <div id="splash" aria-hidden="true">
+      <div class="splash-icon">
+        <span class="splash-ring"></span>
+        <span class="splash-ring r2"></span>
+        <svg viewBox="0 0 256 256">
+          <path class="t" d="M128 32a62 62 0 0 0 0 124z" fill="#fff" />
+          <path class="b" d="M128 100a62 62 0 0 1 0 124z" fill="#fff" />
+        </svg>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

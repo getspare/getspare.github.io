@@ -1,6 +1,8 @@
 # Spare
 
-**See what you can spare today.** A personal daily-budget app: salary in, bills, EMIs and savings set aside, and one number for what you can spend today, worked out again after every spend.
+**See what you can spare today.** Live at [getspare.github.io](https://getspare.github.io).
+
+A personal daily-budget app: salary in, bills, EMIs and savings set aside, and one number for what you can spend today, worked out again after every spend.
 
 - **Today:** a ring with today's allowance, the week at a glance, your usual spots and the month's pace
 - **Guide:** learns your habits on the device and suggests swaps, treats that fit, challenges and a money health score

@@ -94,6 +94,7 @@ const KEYWORDS: [RegExp, CategoryId][] = [
 const SKIP: [RegExp, string][] = [
   [/\bSELF\b|OWN\s*A\/?C|TO\s*SELF|SELF\s*TRANSFER|SWEEP/, 'Transfer between your own accounts'],
   [/CREDIT\s*CARD|CC\s*(BILL|PAYMENT)|CARD\s*BILL|CRED\b|CRED\s*CLUB|AUTOPAY.*CARD/, 'Card bill: the spends were counted when you used the card'],
+  [/PAY\s*LATER|PAYLATER|LAZYPAY|\bSIMPL\b|FLIPKART\s*PAY\s*LATER|POSTPE/, 'Pay Later bill: the spends were counted when you bought'],
   [/ZERODHA|GROWW|UPSTOX|KUVERA|COIN\b|MUTUAL\s*FUND|\bMF\b|\bSIP\b|\bPPF\b|\bNPS\b|RD\s*INST|FIXED\s*DEP|\bFD\b|SMALLCASE|INDMONEY/, 'Investment: part of your savings'],
 ]
 
@@ -157,7 +158,9 @@ export function classify(txns: RawTxn[], data: AppData): ImportRow[] {
 
     // Your routines label what the bank shows only as a name. A known brand still wins.
     if (!known) {
-      const r = matchRoutine(routines, { date: t.date, time: t.time, amount: t.amount, text })
+      // With no times on the statement, a payment to a person (no shop words) can still match a routine by amount and day.
+      const person = !KEYWORDS.some(([re]) => re.test(text)) && !/\bATM\b|CASH/.test(text)
+      const r = matchRoutine(routines, { date: t.date, time: t.time, amount: t.amount, text, noTimeOk: !t.time && person })
       if (r) return { ...base, name: r.merchant ? findMerchant(r.merchant)?.name ?? r.name : r.name, category: r.category, merchant: r.merchant, include: true, routine: r.name }
     }
 

@@ -210,17 +210,29 @@ async function pdfLines(file: File, password?: string): Promise<string[]> {
     const page = await doc.getPage(p)
     const content = await page.getTextContent()
     // Group words into lines by their height on the page, then read each line left to right.
-    const rows: { y: number; parts: { x: number; s: string }[] }[] = []
-    for (const it of content.items as { str: string; transform: number[] }[]) {
+    const rows: { y: number; parts: { x: number; w: number; s: string }[] }[] = []
+    for (const it of content.items as { str: string; transform: number[]; width: number }[]) {
       if (!it.str || !it.str.trim()) continue
       const x = it.transform[4]
       const y = it.transform[5]
       let row = rows.find((r) => Math.abs(r.y - y) < 3)
       if (!row) rows.push((row = { y, parts: [] }))
-      row.parts.push({ x, s: it.str })
+      row.parts.push({ x, w: it.width ?? 0, s: it.str })
     }
     rows.sort((a, b) => b.y - a.y)
-    for (const r of rows) lines.push(r.parts.sort((a, b) => a.x - b.x).map((q) => q.s.trim()).join('  '))
+    for (const r of rows) {
+      // Words in the same column get one space; a wide gap means a new column, marked with two.
+      const parts = r.parts.sort((a, b) => a.x - b.x)
+      let line = ''
+      let end = -Infinity
+      for (const q of parts) {
+        const gap = q.x - end
+        line += line ? (gap > 12 ? '  ' : gap > 0.8 || /\s$/.test(line) ? ' ' : '') : ''
+        line += q.s.replace(/\s+/g, ' ').trim()
+        end = q.x + q.w
+      }
+      lines.push(line)
+    }
   }
   return lines
 }
@@ -230,7 +242,8 @@ const MONEY = /(?:₹|rs\.?\s?|inr\s?)\s?-?\d[\d,]*(?:\.\d{1,2})?|-?\b\d{1,3}(?:
 /** Splits statement text into one block per transaction (each starts with a date) and reads each block. */
 function fromLines(lines: string[]): ParseResult {
   const all = lines.join('\n')
-  const gpay = /paid to|received from/i.test(all) && /upi transaction id|transaction id/i.test(all)
+  // Google Pay style: lines that say who was paid. Transaction IDs are optional (some exports and lists leave them out).
+  const gpay = (all.match(/paid\s+to|received\s+from|self\s+transfer\s+to/gi) ?? []).length >= 3
 
   const blocks: string[][] = []
   for (const line of lines) {
@@ -254,8 +267,8 @@ function fromLines(lines: string[]): ParseResult {
       const rupee = monies.find((m) => /₹|rs|inr/i.test(m)) ?? monies[0]
       const amount = Math.abs(toAmount(rupee) ?? 0)
       if (!amount) continue
-      const who = /(paid to|sent to|received from|self transfer to)\s+(.+?)(?=\s{2,}|upi transaction|paid by|credited to|debited from|₹|$)/i.exec(text)
-      const verb = (who?.[1] ?? '').toLowerCase()
+      const who = /(paid\s+to|sent\s+to|received\s+from|self\s+transfer\s+to)\s+(.+?)(?=\s{2,}|upi transaction|paid by|credited to|debited from|[+-]?₹|$)/i.exec(text)
+      const verb = (who?.[1] ?? '').toLowerCase().replace(/\s+/g, ' ')
       out.push({
         date: date.iso,
         time: findTime(text),

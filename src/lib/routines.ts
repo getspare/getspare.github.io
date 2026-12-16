@@ -6,13 +6,15 @@
 import type { AppData, Routine } from './types'
 import { fromISO } from './dates'
 
-export const DEFAULT_ROUTINES: Routine[] = [
-  { id: 'r-ride', name: 'Ride to office', category: 'transport', merchant: 'rapido', from: '10:00', to: '12:00', min: 50, max: 90, weekdaysOnly: true },
-  { id: 'r-lunch', name: 'Office cafeteria', category: 'food', words: 'cafe, café, canteen, cafeteria', from: '12:30', to: '15:00', min: 60, max: 230, weekdaysOnly: true },
+/** Starting points you can add and edit in Settings → Routines. Nothing is applied until you add it. */
+export const ROUTINE_TEMPLATES: Omit<Routine, 'id'>[] = [
+  { name: 'Ride to work', category: 'transport', from: '08:30', to: '11:30', min: 40, max: 120, weekdaysOnly: true },
+  { name: 'Office lunch', category: 'food', words: 'cafe, café, canteen, cafeteria', from: '12:30', to: '15:00', min: 60, max: 250, weekdaysOnly: true },
+  { name: 'Ride home', category: 'transport', from: '17:30', to: '21:00', min: 40, max: 120, weekdaysOnly: true },
 ]
 
-/** Your routines, with the starting set until you change them. */
-export const routinesOf = (d: AppData): Routine[] => d.routines ?? DEFAULT_ROUTINES
+/** Only the routines you've set up yourself. */
+export const routinesOf = (d: AppData): Routine[] => d.routines ?? []
 
 const minutes = (t?: string) => {
   if (!t) return null
@@ -24,7 +26,7 @@ const minutes = (t?: string) => {
  * The first routine that fits. The amount must be in range; then either the payee's name
  * has one of the words, or the time is inside the window (time needs a statement that shows it).
  */
-export function matchRoutine(rs: Routine[], t: { date: string; time?: [number, number]; amount: number; text: string }): Routine | undefined {
+export function matchRoutine(rs: Routine[], t: { date: string; time?: [number, number]; amount: number; text: string; noTimeOk?: boolean }): Routine | undefined {
   const day = fromISO(t.date).getDay()
   return rs.find((r) => {
     if (r.off) return false
@@ -39,6 +41,9 @@ export function matchRoutine(rs: Routine[], t: { date: string; time?: [number, n
     if ((from != null || to != null) && t.time) {
       const at = t.time[0] * 60 + t.time[1]
       byTime = (from == null || at >= from) && (to == null || at <= to)
+    } else if ((from != null || to != null) && t.noTimeOk) {
+      // No time on the statement: trust the amount and weekday for payments to people.
+      byTime = true
     }
     // A rule needs a name or time condition besides the amount, or it would catch everything in range.
     return byName || byTime

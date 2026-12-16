@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useStore } from '../lib/store'
-import { describe, routinesOf } from '../lib/routines'
+import { describe, routinesOf, ROUTINE_TEMPLATES } from '../lib/routines'
 import { CATEGORIES } from '../lib/categories'
 import { MERCHANTS, merchant } from '../lib/merchants'
 import { uid } from '../lib/format'
@@ -58,6 +58,7 @@ export function Routines({ onBack }: { onBack: () => void }) {
               </div>
             )
           })}
+          {list.length === 0 && <p className="section-foot routines-empty">No routines yet. Start from a suggestion below, or add your own.</p>}
           <button type="button" className="row row-tint" onClick={() => setEditing({ id: uid(), name: '', category: 'food' })}>
             <span className="row-icon">
               <Icon name="plus" size={18} />
@@ -68,6 +69,25 @@ export function Routines({ onBack }: { onBack: () => void }) {
           </button>
         </Group>
       </Section>
+
+      {ROUTINE_TEMPLATES.some((t) => !list.some((r) => r.name === t.name)) && (
+        <Section title="Suggestions" footer="Tap one to start from it, then set your own times, amounts and names.">
+          <Group>
+            {ROUTINE_TEMPLATES.filter((t) => !list.some((r) => r.name === t.name)).map((t) => (
+              <button key={t.name} type="button" className="row" onClick={() => setEditing({ ...t, id: uid() })}>
+                <span className="row-icon">
+                  <CategoryTile id={t.category} />
+                </span>
+                <span className="row-body">
+                  <span className="row-title">{t.name}</span>
+                  <span className="row-sub">{describe({ ...t, id: '' }, fmt)}</span>
+                </span>
+                <Icon name="plus" size={18} className="row-chevron" />
+              </button>
+            ))}
+          </Group>
+        </Section>
+      )}
     </div>
   )
 }

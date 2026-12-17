@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
-import { breakdown, dayStatuses, effectiveCycle, moodFor, spentByDay, type DayStatus } from '../lib/budget'
+import { dayStatuses, effectiveCycle, moodFor, periodSpendable, spentByDay, type DayStatus } from '../lib/budget'
 import { budgetExpenses } from '../lib/splits'
 import { category } from '../lib/categories'
 import { merchant } from '../lib/merchants'
@@ -66,8 +66,9 @@ function ListView({ onEdit }: { onEdit: (e: Expense) => void }) {
       </div>
       {groups.length === 0 && <EmptyState icon="search" title="No results" body={`Nothing matches “${q}”.`} />}
       {groups.slice(0, shown).map(([date, items]) => {
-        const total = items.reduce((s, e) => s + e.amount, 0)
         const lim = limits.get(date)
+        // Against the limit, only what counts in the budget (set-aside repayments don't).
+        const total = lim && !q ? lim.spent : items.reduce((s, e) => s + e.amount, 0)
         const over = lim && !q && total > lim.limit + 0.5
         return (
           <Section
@@ -114,9 +115,8 @@ function CalendarView({ onEdit }: { onEdit: (e: Expense) => void }) {
   }, [today, payday, offset])
 
   const statuses = useMemo(() => {
-    const b = breakdown(data, cycle)
     const eff = effectiveCycle(data, cycle)
-    return new Map(dayStatuses(b.spendable, spentByDay(budgetExpenses(data), eff), eff, today).map((d) => [d.date, d]))
+    return new Map(dayStatuses(periodSpendable(data, cycle), spentByDay(budgetExpenses(data), eff), eff, today).map((d) => [d.date, d]))
   }, [data, cycle, today])
 
   const earliest = data.expenses.reduce((a, e) => (e.date < a ? e.date : a), data.startedOn)

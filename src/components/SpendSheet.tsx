@@ -233,12 +233,12 @@ function SpendForm({ onClose, editing, initialBrand, onAdded }: { onClose: () =>
           <button type="button" role="radio" aria-checked={date === today} className={date === today ? 'is-on' : ''} onClick={() => setDate(today)}>
             Today
           </button>
-          <button type="button" role="radio" aria-checked={date === yesterday} className={date === yesterday ? 'is-on' : ''} onClick={() => setDate(yesterday)} disabled={yesterday < snap.cycle.start}>
+          <button type="button" role="radio" aria-checked={date === yesterday} className={date === yesterday ? 'is-on' : ''} onClick={() => setDate(yesterday)} disabled={yesterday < data.startedOn}>
             Yesterday
           </button>
           <label className={`date-pick ${isOther ? 'is-on' : ''}`}>
             {isOther ? fmtDayMonth(date) : <Icon name="calendar" size={17} />}
-            <input type="date" value={date} min={snap.cycle.start} max={today} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Pick a date" />
+            <input type="date" value={date} min={data.startedOn} max={today} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Pick a date" />
           </label>
         </div>
       </div>

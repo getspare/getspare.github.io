@@ -3842,6 +3842,21 @@ body {
   }
 }
 
+/* Mid-height phones (iPhone mini, X, 13/14, most Androids): a slightly smaller keypad so the note and date stay in view. */
+@media (max-height: 880px) {
+  .key {
+    height: 48px;
+  }
+
+  .keypad {
+    margin-bottom: 8px;
+  }
+
+  .spend-bottom {
+    padding-top: 6px;
+  }
+}
+
 /* Short phones (SE, mini, small Androids, or with the browser bars showing). */
 @media (max-height: 760px) {
   .sheet-bar {

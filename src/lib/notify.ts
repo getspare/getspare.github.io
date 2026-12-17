@@ -7,8 +7,8 @@
  * Amounts, names and spending never leave the phone.
  */
 import type { AppData, NotifyPrefs } from './types'
-import { upcoming, tomorrowAtLeast, type Snapshot } from './budget'
-import { addDays, fmtDayMonth } from './dates'
+import { instalments, upcoming, tomorrowAtLeast, type Snapshot } from './budget'
+import { addDays, fmtDayMonth, todayISO } from './dates'
 import { nudges } from './guide'
 
 export const DEFAULT_NOTIFY: NotifyPrefs = {
@@ -121,10 +121,16 @@ const b64ToBytes = (b64: string) => {
   return Uint8Array.from(raw, (c) => c.charCodeAt(0))
 }
 
+/** Days of the month with a bill due: finished EMIs are left out, so no empty reminders. */
+export function reminderDays(data: AppData): number[] {
+  const today = todayISO()
+  return [...new Set(data.plan.filter((p) => p.dueDay && p.kind !== 'income' && instalments(p, today)?.left !== 0).map((p) => p.dueDay!))].sort((a, b) => a - b)
+}
+
 /** Only timing goes to the server: which reminders, at what times, which days have a bill reminder. */
 function schedule(prefs: NotifyPrefs, data: AppData) {
   // Due days of the month; the server reminds the day before each one.
-  const billDays = [...new Set(data.plan.filter((p) => p.dueDay && p.kind !== 'income').map((p) => p.dueDay!))]
+  const billDays = reminderDays(data)
   return {
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     morning: prefs.morning ? prefs.morningTime : null,

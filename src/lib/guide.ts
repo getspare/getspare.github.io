@@ -115,8 +115,12 @@ export function habitFor(e: Expense, hs: Habit[]): Habit | undefined {
 }
 
 /** A cheaper habit the user already has in the same category, if there's a meaningful gap. */
+/** Where one order stands in for another. A grocery or shopping basket's size varies too much to compare. */
+const SWAPPABLE: CategoryId[] = ['food', 'transport']
+
 function cheaperThan(h: Habit, hs: Habit[], taken?: Set<string>): Habit | undefined {
   // Same category, about the same time of day (a lunch for a lunch, a coffee for a coffee), meaningfully cheaper.
+  if (!SWAPPABLE.includes(h.category)) return undefined
   return hs
     .filter((x) => x.key !== h.key && !taken?.has(x.key) && x.category === h.category && x.avg <= h.avg * 0.7 && x.count >= 2 && Math.abs(x.hour - h.hour) <= 3)
     .sort((a, b) => b.count - a.count)[0]
@@ -389,14 +393,19 @@ export function mealPlan(data: AppData, s: Snapshot, fmt: Fmt, now = new Date())
   const food = habits(data.expenses, s.today).filter((h) => h.category === 'food')
   const fits = food.filter((h) => h.avg <= perMeal).sort((a, b) => b.count - a.count).slice(0, 3)
   const pricier = food.filter((h) => h.avg > perMeal && h.avg <= foodRoom).sort((a, b) => b.count - a.count)[0]
-  const stretch = pricier && meals.length > 1 ? { habit: pricier, others: (foodRoom - pricier.avg) / (meals.length - 1) } : undefined
-  const left = meals.length === 1 ? 'Dinner' : meals.map((m, i) => (i ? m : m[0].toUpperCase() + m.slice(1))).join(' and ')
+  // The other meals still need to be real meals: at least your cheapest usual one, and never under ₹60.
+  const cheapest = food.reduce((a, h) => Math.min(a, h.avg), Infinity)
+  const floor = Math.max(60, Number.isFinite(cheapest) ? cheapest : 0)
+  const others = pricier && meals.length > 1 ? (foodRoom - pricier.avg) / (meals.length - 1) : 0
+  const stretch = pricier && meals.length > 1 && others >= floor ? { habit: pricier, others } : undefined
+  const names = meals.map((m, i) => (i ? m : m[0].toUpperCase() + m.slice(1)))
+  const left = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
   return {
     meals,
     perMeal,
     fits,
     stretch,
-    note: `${left} left today: about ${fmt(perMeal)} ${meals.length > 1 ? 'each' : ''} keeps you on plan.`,
+    note: `${left} left today: about ${fmt(perMeal)}${meals.length > 1 ? ' each' : ''} keeps you on plan.`,
   }
 }
 
@@ -603,7 +612,7 @@ export interface ChallengeStatus {
 export function challengeStatus(c: Challenge, data: AppData, s: Snapshot): ChallengeStatus {
   const total = diffDays(c.start, c.end) + 1
   const elapsed = Math.max(0, Math.min(total, diffDays(c.start, s.today) + 1))
-  const inRange = data.expenses.filter((e) => e.date >= c.start && e.date <= c.end)
+  const inRange = data.expenses.filter((e) => e.date >= c.start && e.date <= c.end && (!c.createdAt || e.date > c.start || e.createdAt >= c.createdAt))
   const finished = s.today > c.end
   if (c.kind === 'skip-merchant') {
     const name = merchant(c.merchant)?.name ?? 'it'

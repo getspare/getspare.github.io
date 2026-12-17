@@ -68,6 +68,26 @@ export interface OneOff {
   amount: number
   date: string
   type: 'income' | 'expense'
+  /** import: money in read from a statement. check: the bank check's correction, one per period */
+  source?: 'import' | 'check'
+}
+
+/** A payment towards a plan item (rent, an EMI, money sent home), found in a statement. */
+export interface PlanPayment {
+  id: string
+  /** The plan item it paid */
+  plan: string
+  date: string
+  amount: number
+  source?: 'import'
+}
+
+/** What a bank account held on a day: read from a statement or typed in. */
+export interface BankBalance {
+  /** Which account: the last digits from the statement, or a name you gave it */
+  account: string
+  amount: number
+  date: string
 }
 
 export type RolloverPref = 'ask' | 'savings' | 'carry'
@@ -128,6 +148,10 @@ export interface AppData {
   challenges?: Challenge[]
   /** Your daily patterns, used to label statement lines that only show a person's or shop's name */
   routines?: Routine[]
+  /** Plan items paid, as found in statements: shows what's paid and counts anything above the plan */
+  paid?: PlanPayment[]
+  /** Latest balance of each bank account, for the bank check */
+  banks?: BankBalance[]
 }
 
 /** "Weekdays, 12:30–15:00, ₹130–230 → Office cafeteria (Food)" */
@@ -155,6 +179,8 @@ export interface Challenge {
   end: string
   /** For skip-merchant: which brand */
   merchant?: string
+  /** When it was started: spends logged earlier on the start day don't count against it */
+  createdAt?: number
 }
 
 export interface Cycle {

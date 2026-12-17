@@ -2,7 +2,7 @@
  * Turns raw statement lines into spends: a readable name, a brand when we know it,
  * a category, and whether it should be imported at all.
  */
-import type { AppData, CategoryId, Expense } from './types'
+import type { AppData, CategoryId, Expense, OneOff, PlanPayment } from './types'
 import type { RawTxn } from './statement'
 import { MERCHANTS, merchant as findMerchant } from './merchants'
 import { matchRoutine, routinesOf } from './routines'
@@ -26,6 +26,12 @@ export interface ImportRow {
   split?: string
   /** A plan item it belongs to (rent, send home, a Pay Later bill…), so it isn't counted again */
   planned?: string
+  /** Money in that counts: added to that month's budget as income */
+  income?: boolean
+  /** The other half of a move between your own accounts, already imported from another statement */
+  cancels?: { expense?: string; oneOff?: string }
+  /** Already in GetSpare from an earlier import */
+  dupe?: boolean
 }
 
 /** Whole-phrase match in normalised text: "AMIT" matches "PAID TO AMIT" but not "AMIT GOYAL". */
@@ -171,15 +177,45 @@ export function classify(txns: RawTxn[], data: AppData): ImportRow[] {
   const planFor = (text: string) =>
     plan.find((p) => (p.payee ?? '').split(',').some((w) => hasPhrase(text, w))) ?? plan.find((p) => p.name.trim().split(/\s+/).length >= 2 && hasPhrase(text, p.name))
 
+  const salary = data.settings.salary
+  // Your own name on a line means money moved between your accounts. Only a full name counts, so a
+  // first name shared with a friend isn't mistaken for you.
+  const ownName = (data.settings.name ?? '').trim()
+  const isOwnName = (words: string) => ownName.split(/\s+/).length >= 2 && hasPhrase(words, ownName)
+  // Two statements from two of your accounts show one move twice: paid out of one, received in the other.
+  // A large amount on the same or next day, already imported the other way round, is that move.
+  const usedPairs = new Set<string>()
+  const moved = (t: RawTxn, want: 'expense' | 'income'): string | undefined => {
+    if (t.amount < 1000) return undefined
+    const near = (d: string) => Math.abs(Date.parse(d) - Date.parse(t.date)) <= 86_400_000 * 1.01
+    const hit =
+      want === 'expense'
+        ? data.expenses.find((e) => e.source === 'import' && !e.merchant && !e.split && !usedPairs.has(e.id) && Math.abs(e.amount - t.amount) < 0.5 && near(e.date))
+        : data.oneOffs.find((o) => o.source === 'import' && o.type === 'income' && !usedPairs.has(o.id) && Math.abs(o.amount - t.amount) < 0.5 && near(o.date))
+    if (hit) usedPairs.add(hit.id)
+    return hit?.id
+  }
+
   const rows: ImportRow[] = txns.map((t, i) => {
     const text = normal(t.description)
     const words = forWords(t.description)
     const base = { key: `${t.date}-${i}-${Math.round(t.amount * 100)}`, date: t.date, time: t.time, amount: Math.round(t.amount * 100) / 100 }
     const name0 = cleanName(t.description)
 
-    if (t.type === 'credit') return { ...base, name: name0, category: 'other' as CategoryId, include: false, reason: 'Money in, not a spend' }
-    if (t.type === 'transfer') return { ...base, name: name0, category: 'other' as CategoryId, include: false, reason: 'Transfer between your own accounts' }
-    for (const [re, reason] of SKIP) if (re.test(words)) return { ...base, name: name0, category: 'other' as CategoryId, include: false, reason }
+    const skip = { ...base, name: name0, category: 'other' as CategoryId, include: false }
+    if (t.type === 'transfer') return { ...skip, reason: 'Transfer between your own accounts' }
+    if (t.type === 'credit') {
+      if (/SALARY|\bSAL\b|PAYROLL|STIPEND/.test(words) || (salary > 0 && t.amount >= salary * 0.7 && t.amount <= salary * 1.3)) return { ...skip, reason: 'Salary: already counted in your plan' }
+      if (SKIP[0][0].test(words) || isOwnName(words)) return { ...skip, reason: 'Moved between your own accounts' }
+      if (SKIP[1][0].test(words)) return { ...skip, reason: 'From your investments: not part of spending money' }
+      const pair = moved(t, 'expense')
+      if (pair) return { ...skip, reason: 'Moved between your own accounts: matches a payment in another statement', cancels: { expense: pair } }
+      return { ...skip, include: true, income: true, reason: 'Money in: added to that month’s budget' }
+    }
+    for (const [re, reason] of SKIP) if (re.test(words)) return { ...skip, reason }
+    if (isOwnName(words)) return { ...skip, reason: 'Moved between your own accounts' }
+    const pairIn = moved(t, 'income')
+    if (pairIn) return { ...skip, reason: 'Moved between your own accounts: matches money in from another statement', cancels: { oneOff: pairIn } }
 
     // 1. Something already in your plan: rent to your landlords, home to your family, a Pay Later bill…
     const toPlan = planFor(text)
@@ -252,7 +288,7 @@ function matchRefunds(txns: RawTxn[], rows: ImportRow[]): ImportRow[] {
       if (who(i) !== who(j) && !looksLikeRefund) continue
       used.add(j)
       out[j] = { ...out[j], include: false, reason: `Refunded on ${t.date.slice(8, 10)}/${t.date.slice(5, 7)}` }
-      out[i] = { ...out[i], reason: `Refund for ${out[j].name}` }
+      out[i] = { ...out[i], include: false, income: false, reason: `Refund for ${out[j].name}` }
       break
     }
   })
@@ -290,19 +326,25 @@ export function findSalary(txns: RawTxn[], data: AppData): SalaryGuess | null {
 }
 
 /** Marks lines that match a spend you already logged (same day, same amount) so they aren't added twice. */
-export function markDuplicates(rows: ImportRow[], existing: Expense[]): ImportRow[] {
-  const seen = new Map<string, number>()
-  for (const e of existing) {
-    const k = `${e.date}|${Math.round(e.amount)}`
-    seen.set(k, (seen.get(k) ?? 0) + 1)
+export function markDuplicates(rows: ImportRow[], existing: Expense[], incomes: OneOff[] = [], paid: PlanPayment[] = []): ImportRow[] {
+  const count = (list: { date: string; amount: number }[]) => {
+    const m = new Map<string, number>()
+    for (const e of list) m.set(`${e.date}|${Math.round(e.amount)}`, (m.get(`${e.date}|${Math.round(e.amount)}`) ?? 0) + 1)
+    return m
+  }
+  const spends = count(existing)
+  const ins = count(incomes.filter((o) => o.type === 'income' && o.source === 'import'))
+  const bills = count(paid)
+  const take = (m: Map<string, number>, k: string) => {
+    const n = m.get(k) ?? 0
+    if (n > 0) m.set(k, n - 1)
+    return n > 0
   }
   return rows.map((r) => {
     const k = `${r.date}|${Math.round(r.amount)}`
-    const n = seen.get(k) ?? 0
-    if (n > 0 && r.include) {
-      seen.set(k, n - 1)
-      return { ...r, include: false, reason: 'Already logged in GetSpare' }
-    }
+    if (r.income && r.include && take(ins, k)) return { ...r, include: false, dupe: true, reason: 'Already imported' }
+    if (r.planned && !r.include && take(bills, k)) return { ...r, dupe: true, reason: 'Already recorded as paid' }
+    if (!r.income && r.include && take(spends, k)) return { ...r, include: false, dupe: true, reason: 'Already logged in GetSpare' }
     return r
   })
 }

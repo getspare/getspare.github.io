@@ -18,7 +18,7 @@ const monthName = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numer
 
 /** Settings → Import a statement. Reads the file on this phone, then lets you review before adding anything. */
 export function ImportFlow({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
-  const { data, today, fmt, importExpenses, savePlanItem, updateSettings } = useStore()
+  const { data, today, fmt, importStatement, savePlanItem, updateSettings } = useStore()
   const { toast } = useOverlay()
   const file = useRef<HTMLInputElement>(null)
   const [stage, setStage] = useState<Stage>('pick')
@@ -33,7 +33,7 @@ export function ImportFlow({ onBack, onDone }: { onBack: () => void; onDone: () 
   const [tagging, setTagging] = useState<ImportRow | null>(null)
   const rows = useMemo<ImportRow[]>(() => {
     if (!result) return []
-    return markDuplicates(classify(result.txns, data), data.expenses).map((r) => {
+    return markDuplicates(classify(result.txns, data), data.expenses, data.oneOffs, data.paid).map((r) => {
       const o = overrides[r.key]
       if (!o) return r
       const category = o.category ?? r.category
@@ -66,8 +66,12 @@ export function ImportFlow({ onBack, onDone }: { onBack: () => void; onDone: () 
 
   const from = range === 'all' ? '0000' : addDays(today, range === '6' ? -183 : -92)
   const visible = useMemo(() => rows.filter((r) => r.date >= from && r.date <= today), [rows, from, today])
-  const chosen = visible.filter((r) => r.include)
+  const chosen = visible.filter((r) => r.include && !r.income)
   const total = chosen.reduce((a, r) => a + r.amount, 0)
+  const moneyIn = visible.filter((r) => r.include && r.income)
+  const inTotal = moneyIn.reduce((a, r) => a + r.amount, 0)
+  const bills = visible.filter((r) => r.planned && !r.include && !r.dupe)
+  const anything = chosen.length + moneyIn.length + bills.length > 0 || !!result?.balance
   const months = useMemo(() => {
     const m = new Map<string, ImportRow[]>()
     for (const r of [...visible].sort((a, b) => (a.date < b.date ? 1 : -1))) {
@@ -96,14 +100,25 @@ export function ImportFlow({ onBack, onDone }: { onBack: () => void; onDone: () 
   }
 
   const doImport = () => {
-    const n = importExpenses(
-      chosen.map((r) => {
+    const cancels = visible.filter((r) => r.cancels)
+    importStatement({
+      spends: chosen.map((r) => {
         const d = fromISO(r.date)
         d.setHours(r.time?.[0] ?? 12, r.time?.[1] ?? 0)
         return { amount: r.amount, date: r.date, createdAt: d.getTime(), note: r.merchant ? '' : r.name, category: r.category, merchant: r.merchant, split: r.split }
       }),
-    )
-    toast(`Imported ${n} ${n === 1 ? 'spend' : 'spends'}`)
+      income: moneyIn.map((r) => ({ name: r.name, amount: r.amount, date: r.date, type: 'income' as const })),
+      paid: bills.map((r) => ({ plan: r.planned!, date: r.date, amount: r.amount })),
+      cancelExpenses: cancels.flatMap((r) => (r.cancels?.expense ? [r.cancels.expense] : [])),
+      cancelIncome: cancels.flatMap((r) => (r.cancels?.oneOff ? [r.cancels.oneOff] : [])),
+      bank: result?.balance ? { account: result.account ? `••${result.account}` : result.kind === 'spreadsheet' ? 'Spreadsheet account' : 'Bank account', ...result.balance } : undefined,
+    })
+    const parts = [
+      chosen.length ? `${chosen.length} ${chosen.length === 1 ? 'spend' : 'spends'}` : '',
+      moneyIn.length ? `${fmt(inTotal)} in` : '',
+      bills.length ? `${bills.length} ${bills.length === 1 ? 'bill' : 'bills'} paid` : '',
+    ].filter(Boolean)
+    toast(`Imported ${parts.join(' · ') || 'your balance'}`)
     onDone()
   }
 
@@ -161,11 +176,26 @@ export function ImportFlow({ onBack, onDone }: { onBack: () => void; onDone: () 
           <strong>
             {chosen.length} {chosen.length === 1 ? 'spend' : 'spends'} · {fmt(total)}
           </strong>
+          {(moneyIn.length > 0 || bills.length > 0) && (
+            <span className="muted">
+              {[moneyIn.length ? `+${fmt(inTotal)} money in, added to the months it came` : '', bills.length ? `${bills.length} plan ${bills.length === 1 ? 'payment' : 'payments'} marked paid` : ''].filter(Boolean).join(' · ')}
+            </span>
+          )}
           <span className="muted">
             {visible.length ? `${fmtDayMonth(visible.reduce((m, r) => (r.date < m ? r.date : m), today))} – ${fmtDayMonth(visible.reduce((m, r) => (r.date > m ? r.date : m), '0000'))}` : 'Nothing in this period'}
             {visible.length - chosen.length > 0 ? ` · ${visible.length - chosen.length} left out` : ''}
           </span>
         </div>
+        {result.balance ? (
+          <div className="card import-payday">
+            <div>
+              <strong>Balance {fmt(result.balance.amount)} on {fmtDayMonth(result.balance.date)}</strong>
+              <span>Saved for the Bank Check in Plan, which lines GetSpare up with what your bank really holds.</span>
+            </div>
+          </div>
+        ) : result.kind === 'Google Pay statement' ? (
+          <p className="section-foot import-hint">Google Pay statements don’t show your balance, salary, card spends or auto-debits. To line GetSpare up with your bank, add your balance in Plan → Bank Check.</p>
+        ) : null}
         {salary && salary.day !== data.settings.payday && (
           <div className="card import-payday">
             <div>
@@ -229,7 +259,7 @@ export function ImportFlow({ onBack, onDone }: { onBack: () => void; onDone: () 
           <section key={k} className="section">
             <div className="section-head">
               <h2>{monthName.format(fromISO(`${k}-01`))}</h2>
-              <span className="section-meta">{fmt(list.filter((r) => r.include).reduce((a, r) => a + r.amount, 0))}</span>
+              <span className="section-meta">{fmt(list.filter((r) => r.include && !r.income).reduce((a, r) => a + r.amount, 0))}</span>
             </div>
             <div className="group">
               {list.map((r) => {
@@ -255,7 +285,10 @@ export function ImportFlow({ onBack, onDone }: { onBack: () => void; onDone: () 
                           {r.reason ? ` · ${r.reason}` : r.routine ? ` · your “${r.routine}” routine` : ''}
                         </span>
                       </span>
-                      <span className="row-value">{fmt(r.amount)}</span>
+                      <span className={`row-value ${r.income && r.include ? 'tone-good' : ''}`}>
+                        {r.income ? '+' : ''}
+                        {fmt(r.amount)}
+                      </span>
                       <span className={`import-check ${r.include ? 'is-on' : ''}`}>{r.include && <Icon name="check" size={14} strokeWidth={2.6} />}</span>
                     </button>
                     {r.person && (
@@ -301,8 +334,8 @@ export function ImportFlow({ onBack, onDone }: { onBack: () => void; onDone: () 
         )}
 
         <div className="import-bar">
-          <button type="button" className="btn-primary" disabled={!chosen.length} onClick={doImport}>
-            Import {chosen.length} {chosen.length === 1 ? 'Spend' : 'Spends'}
+          <button type="button" className="btn-primary" disabled={!anything} onClick={doImport}>
+            {chosen.length ? `Import ${chosen.length} ${chosen.length === 1 ? 'Spend' : 'Spends'}${moneyIn.length || bills.length ? ' and More' : ''}` : 'Import'}
           </button>
         </div>
       </div>

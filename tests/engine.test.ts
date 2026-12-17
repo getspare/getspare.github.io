@@ -5,9 +5,10 @@
 import { cycleFor, addDays } from '../src/lib/dates'
 import { absorbHistory, breakdown, changePayday, closeAll, closeLeftover, dayStatuses, freezeCloses, instalments, activeIn, pendingCloses, releaseHistory, snapshot, spentByDay, cycleLeftover } from '../src/lib/budget'
 import { debtFree } from '../src/lib/guide'
+import { bankCheck, matchBank } from '../src/lib/bank'
 import { budgetExpenses, reservedIn } from '../src/lib/splits'
 import { classify, findRecurring, findSalary, markDuplicates } from '../src/lib/categorize'
-import { findDate, fromLines, fromRows, toAmount, type RawTxn } from '../src/lib/statement'
+import { balanceFromRows, findAccount, findDate, fromLines, fromRows, toAmount, type RawTxn } from '../src/lib/statement'
 import type { AppData, Expense } from '../src/lib/types'
 
 let pass = 0
@@ -257,6 +258,74 @@ function data(over: Partial<AppData> = {}): AppData {
   eq('words: Chaitanya is a person, not chai', [rows[3].category, rows[3].person], ['other', 'Chaitanya Rao'])
   eq('words: Uber still found', rows[4].merchant, 'uber')
   eq('words: Jio still found', rows[5].merchant, 'jio')
+}
+
+/* ---------- Money in, own transfers and paid bills ---------- */
+{
+  const c = (date: string, description: string, amount: number): RawTxn => ({ date, amount, type: 'credit', description })
+  const dr = (date: string, description: string, amount: number): RawTxn => ({ date, amount, type: 'debit', description })
+  const d = data({ settings: { name: 'Test Person', salary: 31000, payday: 1, currency: 'INR', rollover: 'ask', appearance: 'system' } })
+  const rows = classify([c('2026-12-02', 'NEFT SALARY ACME LTD', 31000), c('2026-12-05', 'Received from A Friend', 450), c('2026-12-06', 'Received from Test Person', 5000), c('2026-12-07', 'Received from Zerodha Broking', 2000)], d)
+  eq('money in: salary is left out (already in the plan)', rows[0].include, false)
+  eq('money in: a friend paying you counts as income', [rows[1].include, rows[1].income], [true, true])
+  eq('money in: your own name is a transfer', rows[2].include, false)
+  eq('money in: investments are not spending money', rows[3].include, false)
+
+  const fromOther = data({ expenses: [exp('2026-12-10', 3000, { source: 'import', note: 'A Person', category: 'other' })] })
+  const pair = classify([c('2026-12-10', 'Received from Some Bank Account', 3000)], fromOther)
+  eq('own transfer: a credit matching an imported payment cancels it', [pair[0].include, pair[0].cancels?.expense], [false, fromOther.expenses[0].id])
+  const incomeOther = data({ oneOffs: [{ id: 'in1', name: 'x', amount: 4000, date: '2026-12-11', type: 'income', source: 'import' }] })
+  const pairOut = classify([dr('2026-12-12', 'Paid to Some Account', 4000)], incomeOther)
+  eq('own transfer: a payment matching imported money in cancels it', [pairOut[0].include, pairOut[0].cancels?.oneOff], [false, 'in1'])
+  const small = classify([c('2026-12-10', 'Received from A Friend', 300)], data({ expenses: [exp('2026-12-10', 300, { source: 'import' })] }))
+  eq('own transfer: small equal amounts are not paired', small[0].income, true)
+
+  const dupes = markDuplicates(classify([c('2026-12-05', 'Received from A Friend', 450)], data()), [], [{ id: 'o', name: 'A Friend', amount: 450, date: '2026-12-05', type: 'income', source: 'import' }])
+  eq('money in: importing the same statement twice skips it', [dupes[0].include, dupes[0].dupe], [false, true])
+
+  const rent = { id: 'r', name: 'Rent', kind: 'fixed' as const, amount: 7000, dueDay: 3 }
+  const paidMore = data({ plan: [rent], paid: [{ id: 'p', plan: 'r', date: '2026-12-03', amount: 7500 }] })
+  approx('paid bills: paying 500 above the plan counts', breakdown(paidMore, cycleFor('2026-12-16', 1)).overpaid, 500)
+  approx('paid bills: paying the plan amount changes nothing', breakdown(data({ plan: [rent], paid: [{ id: 'p', plan: 'r', date: '2026-12-03', amount: 7000 }] }), cycleFor('2026-12-16', 1)).overpaid, 0)
+}
+
+/* ---------- Bank check ---------- */
+{
+  const today = '2026-12-16'
+  // Salary 31,000; rent 7,000 paid on the 3rd; a card bill of 2,000 due on the 20th; 5,000 savings kept in the bank.
+  const base = data({
+    startedOn: '2026-11-01',
+    plan: [
+      { id: 'r', name: 'Rent', kind: 'fixed', amount: 7000, dueDay: 3 },
+      { id: 'c', name: 'Card', kind: 'credit', amount: 2000, dueDay: 20 },
+      { id: 's', name: 'Savings', kind: 'saving', amount: 5000 },
+    ],
+    paid: [{ id: 'p', plan: 'r', date: '2026-12-03', amount: 7000 }],
+    expenses: [exp('2026-12-05', 4000), exp('2026-12-16', 500)],
+    banks: [{ account: 'Main', amount: 20000, date: '2026-12-15' }],
+  })
+  const s = snapshot(base, today)
+  const check = bankCheck(base, s)!
+  // Bank 20,000 − card 2,000 − savings 5,000 − 500 spent after the 15th = 12,500 free.
+  approx('bank check: free by the bank', check.free, 12500)
+  approx('bank check: GetSpare left (31,000 − 14,000 plan − 4,500 spent)', check.app, 12500)
+  approx('bank check: they agree', check.gap, 0)
+  const richer = { ...base, banks: [{ account: 'Main', amount: 23000, date: '2026-12-15' }] }
+  const c2 = bankCheck(richer, snapshot(richer, today))!
+  approx('bank check: 3,000 left from last month shows as a gap', c2.gap, 3000)
+  const matched = matchBank(richer, c2, s.cycle, today, 'fix')
+  approx('bank check: matching adds it to this month', snapshot(matched, today).remaining, 15500)
+  const again = matchBank(matched, bankCheck(matched, snapshot(matched, today))!, s.cycle, today, 'fix2')
+  eq('bank check: matching again keeps one correction', again.oneOffs.filter((o) => o.source === 'check').map((o) => o.amount), [3000])
+}
+
+/* ---------- Balances in statements ---------- */
+{
+  eq('balance: csv closing balance (newest first)', balanceFromRows([['Date', 'Narration', 'Debit', 'Credit', 'Balance'], ['16/12/2026', 'Shop', '100', '', '4,900.00'], ['15/12/2026', 'Salary', '', '5000', '5,000.00']]), { amount: 4900, date: '2026-12-16' })
+  eq('balance: csv closing balance (oldest first)', balanceFromRows([['Date', 'Narration', 'Debit', 'Credit', 'Balance'], ['15/12/2026', 'Salary', '', '5000', '5,000.00'], ['16/12/2026', 'Shop', '100', '', '4,900.00']]), { amount: 4900, date: '2026-12-16' })
+  const pdf = fromLines(['Account No: XXXXXXXX4321', 'Opening Balance  1,000.00', '01/12/2026  UPI SHOP  200.00  800.00', '02/12/2026  UPI CAFE  100.00  700.00'])
+  eq('balance: bank pdf end balance and account', [pdf.balance, pdf.account], [{ amount: 700, date: '2026-12-02' }, '4321'])
+  eq('account: digits from a header', findAccount('Statement of A/c No. 1234 5678 9012'), '9012')
 }
 
 /* ---------- Leftover maths ---------- */

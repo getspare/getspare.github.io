@@ -9,7 +9,7 @@ import { Insights } from './screens/Insights'
 import { Plan } from './screens/Plan'
 import { Guide } from './screens/Guide'
 import { GuideFeedback } from './components/GuideFeedback'
-import { buildState, notifyPrefs, saveState } from './lib/notify'
+import { buildState, notifyPrefs, reminderDays, saveState, syncServer } from './lib/notify'
 import { Onboarding } from './screens/Onboarding'
 import type { Expense } from './lib/types'
 
@@ -41,10 +41,35 @@ function useReminderText() {
   }, [on, data, snap, fmt])
 }
 
+/** When bills move or an EMI ends, tell the push server the new reminder days (days only, never amounts). */
+function useBillDays() {
+  const { data } = useStore()
+  const prefs = notifyPrefs(data)
+  const on = prefs.enabled && prefs.bills
+  const key = reminderDays(data).join(',')
+  const [synced, setSynced] = useState<string | null>(null)
+  useEffect(() => {
+    if (!on) return
+    // The first run only records what the server already has.
+    if (synced === null) {
+      setSynced(key)
+      return
+    }
+    if (synced === key) return
+    const t = window.setTimeout(() => {
+      setSynced(key)
+      syncServer(prefs, data).catch(() => undefined)
+    }, 1500)
+    return () => window.clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on, key])
+}
+
 function Shell() {
   const { data } = useStore()
   useAppearance()
   useReminderText()
+  useBillDays()
   const [tab, setTab] = useState<Tab>('today')
   const [sheet, setSheet] = useState<{ open: boolean; editing: Expense | null; brand?: string }>({ open: false, editing: null })
 

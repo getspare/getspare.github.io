@@ -68,7 +68,7 @@ export function nthDueDay(dueDay: number, after: string, n: number): string {
   return after
 }
 
-function paydayIn(year: number, monthIndex: number, payday: number): string {
+export function paydayIn(year: number, monthIndex: number, payday: number): string {
   const day = Math.min(payday, daysInMonth(year, monthIndex))
   return toISO(new Date(year, monthIndex, day))
 }

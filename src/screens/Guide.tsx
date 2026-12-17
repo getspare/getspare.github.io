@@ -120,7 +120,7 @@ export function Guide() {
                   <strong>{i.title}</strong>
                   <p>{i.body}</p>
                   <span className="idea-saves">Keeps about {fmt(i.saves)}</span>
-                  <button type="button" className="btn-tinted" onClick={() => startChallenge({ kind: i.kind, start: startDay, end: addDays(startDay, i.days - 1), merchant: i.merchant })}>
+                  <button type="button" className="btn-tinted" onClick={() => startChallenge({ kind: i.kind, start: startDay, end: addDays(startDay, i.days - 1), merchant: i.merchant, createdAt: Date.now() })}>
                     Start
                   </button>
                 </div>
@@ -319,8 +319,9 @@ function WhatIf({ habits: list, daysLeft }: { habits: Habit[]; daysLeft: number 
   const h = list.find((x) => x.key === pick) ?? list[0]
   const max = Math.max(1, Math.round(h.perWeek))
   const [skip, setSkip] = useState(1)
+  // Never skip more than you actually have: half a time a week can only save half.
   const n = Math.min(skip, max)
-  const monthly = n * 4.33 * h.avg
+  const monthly = Math.min(n, h.perWeek) * 4.33 * h.avg
   return (
     <Section title="What If…" footer="Move the slider to see what cutting back would give you. Nothing changes until you do it.">
       <div className="card whatif">

@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { AppData, Challenge, Expense, OneOff, PlanItem, Routine, Settings, Split } from './types'
+import type { AppData, BankBalance, Challenge, Expense, OneOff, PlanItem, PlanPayment, Routine, Settings, Split } from './types'
 import { todayISO } from './dates'
 import { absorbHistory, changePayday, closeAll, freezeCloses, pendingCloses, releaseHistory, snapshot, type Snapshot } from './budget'
 import { money, uid } from './format'
+import { bankCheck, matchBank } from './bank'
 
 import { sampleData } from './sample'
 
@@ -42,22 +43,60 @@ export function emptyData(): AppData {
   }
 }
 
+const arr = <T,>(x: T[] | undefined | null): T[] => (Array.isArray(x) ? x : [])
+
+/** Fills in anything an older version or a hand-edited backup left out, so no screen trips over it. */
+export function normalise(parsed: AppData): AppData {
+  const base = emptyData()
+  const d: AppData = {
+    ...base,
+    ...parsed,
+    settings: { ...base.settings, ...parsed.settings },
+    plan: arr(parsed.plan),
+    expenses: arr(parsed.expenses),
+    oneOffs: arr(parsed.oneOffs),
+    splits: arr(parsed.splits),
+    closes: arr(parsed.closes),
+  }
+  // Statements imported before this fix: let their history count everywhere.
+  return freezeCloses(absorbHistory(d, todayISO()))
+}
+
+/** Set when saved data couldn't be read: it's kept aside and never written over. */
+let unreadable = false
+const BROKEN_KEY = 'daily.unreadable'
+
 function load(): AppData {
+  const raw = localStorage.getItem(KEY)
+  if (!raw) return sampleMode ? sampleData(todayISO()) : emptyData()
   try {
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return sampleMode ? sampleData(todayISO()) : emptyData()
-    const parsed = JSON.parse(raw) as AppData
-    const base = emptyData()
-    // Statements imported before this fix: let their history count everywhere.
-    return freezeCloses(absorbHistory({ ...base, ...parsed, splits: parsed.splits ?? [], settings: { ...base.settings, ...parsed.settings } }, todayISO()))
+    return normalise(JSON.parse(raw) as AppData)
   } catch {
+    // Keep a copy of what couldn't be read, so a bad update can never wipe someone's data.
+    try {
+      localStorage.setItem(BROKEN_KEY, raw)
+    } catch {
+      /* storage full: the original stays under its own key, which we won't overwrite */
+    }
+    unreadable = true
     return emptyData()
   }
 }
 
 export function isAppData(x: unknown): x is AppData {
   const d = x as AppData
-  return !!d && d.version === 1 && typeof d.settings === 'object' && Array.isArray(d.expenses) && Array.isArray(d.plan)
+  const list = (v: unknown) => v === undefined || Array.isArray(v)
+  return !!d && d.version === 1 && !!d.settings && typeof d.settings === 'object' && Array.isArray(d.expenses) && Array.isArray(d.plan) && list(d.oneOffs) && list(d.splits) && list(d.closes)
+}
+
+export interface StatementImport {
+  spends: Omit<Expense, 'id'>[]
+  income: Omit<OneOff, 'id'>[]
+  paid: Omit<PlanPayment, 'id'>[]
+  /** Imported lines that turned out to be one move between your own accounts */
+  cancelExpenses: string[]
+  cancelIncome: string[]
+  bank?: BankBalance
 }
 
 /** Keeps "today" correct when the app stays open past midnight or comes back from the background. */
@@ -85,7 +124,11 @@ interface Store {
   updateExpense: (e: Expense) => void
   deleteExpense: (id: string) => void
   restoreExpense: (e: Expense) => void
-  importExpenses: (list: Omit<Expense, 'id'>[]) => number
+  importStatement: (x: StatementImport) => void
+  setBank: (b: BankBalance) => void
+  removeBank: (account: string) => void
+  /** Adds the correction that makes this period match the bank */
+  matchToBank: () => void
   setRoutines: (list: Routine[]) => void
   removeImported: () => number
   savePlanItem: (p: Omit<PlanItem, 'id'> & { id?: string }) => void
@@ -110,7 +153,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const today = useToday()
 
   useEffect(() => {
-    localStorage.setItem(KEY, JSON.stringify(data))
+    // Never write over data that couldn't be read until the user restores or starts again.
+    if (unreadable && !data.onboarded) return
+    try {
+      localStorage.setItem(KEY, JSON.stringify(data))
+      unreadable = false
+    } catch {
+      console.warn('GetSpare: could not save (storage full?)')
+    }
   }, [data])
 
   // Close finished months on their own when the user chose a standing rule.
@@ -140,20 +190,35 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     updateExpense: (e) => setData((d) => ({ ...d, expenses: d.expenses.map((x) => (x.id === e.id ? e : x)) })),
     deleteExpense: (id) => setData((d) => ({ ...d, expenses: d.expenses.filter((x) => x.id !== id) })),
     restoreExpense: (e) => setData((d) => ({ ...d, expenses: [...d.expenses, e] })),
-    importExpenses: (list) => {
-      setData((d) => absorbHistory({ ...d, expenses: [...d.expenses, ...list.map((e) => ({ ...e, id: uid(), source: 'import' as const }))] }, today))
-      return list.length
-    },
+    importStatement: (x) =>
+      setData((d) => {
+        const expenses = [...d.expenses.filter((e) => !x.cancelExpenses.includes(e.id)), ...x.spends.map((e) => ({ ...e, id: uid(), source: 'import' as const }))]
+        const oneOffs = [...d.oneOffs.filter((o) => !x.cancelIncome.includes(o.id)), ...x.income.map((o) => ({ ...o, id: uid(), source: 'import' as const }))]
+        const paid = [...(d.paid ?? []), ...x.paid.map((p) => ({ ...p, id: uid(), source: 'import' as const }))]
+        const banks = x.bank ? [...(d.banks ?? []).filter((b) => !(b.account === x.bank!.account && b.date <= x.bank!.date)), x.bank] : d.banks
+        return absorbHistory({ ...d, expenses, oneOffs, paid, banks }, today)
+      }),
+    setBank: (b) => setData((d) => ({ ...d, banks: [...(d.banks ?? []).filter((x) => x.account !== b.account), b] })),
+    removeBank: (account) => setData((d) => ({ ...d, banks: (d.banks ?? []).filter((x) => x.account !== account) })),
+    matchToBank: () =>
+      setData((d) => {
+        const s = snapshot(d, today)
+        const check = bankCheck(d, s)
+        return check ? matchBank(d, check, s.cycle, today, uid()) : d
+      }),
     setRoutines: (list) => setData((d) => ({ ...d, routines: list })),
     removeImported: () => {
-      const n = data.expenses.filter((e) => e.source === 'import').length
-      setData((d) => releaseHistory({ ...d, expenses: d.expenses.filter((e) => e.source !== 'import') }, today))
+      const n = data.expenses.filter((e) => e.source === 'import').length + data.oneOffs.filter((o) => o.source === 'import').length
+      setData((d) =>
+        releaseHistory({ ...d, expenses: d.expenses.filter((e) => e.source !== 'import'), oneOffs: d.oneOffs.filter((o) => o.source !== 'import'), paid: (d.paid ?? []).filter((p) => p.source !== 'import') }, today),
+      )
       return n
     },
     savePlanItem: (p) =>
       setData((d) => {
-        if (p.id) return { ...d, plan: d.plan.map((x) => (x.id === p.id ? ({ ...x, ...p } as PlanItem) : x)) }
-        return { ...d, plan: [...d.plan, { ...p, id: uid() }] }
+        // An id that's no longer there is an undo after deleting: put the item back.
+        if (p.id && d.plan.some((x) => x.id === p.id)) return { ...d, plan: d.plan.map((x) => (x.id === p.id ? ({ ...x, ...p } as PlanItem) : x)) }
+        return { ...d, plan: [...d.plan, { ...p, id: p.id ?? uid() }] }
       }),
     deletePlanItem: (id) => setData((d) => ({ ...d, plan: d.plan.filter((x) => x.id !== id) })),
     saveOneOff: (o) =>
@@ -185,7 +250,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         splits: splits.map((x) => ({ ...x, id: uid() })),
       })),
     resolveRollover: (choice) => setData((d) => closeAll(d, today, choice)),
-    replaceAll: (d) => setData({ ...d, splits: d.splits ?? [] }),
+    replaceAll: (d) => {
+      unreadable = false
+      setData(normalise(d))
+    },
     reset: () => setData(emptyData()),
   }
 

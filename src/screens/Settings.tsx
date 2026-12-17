@@ -145,7 +145,13 @@ export function Settings({ onClose }: { onClose: () => void }) {
           <Row icon={<Tile icon="upload" color="var(--indigo)" />} title="Back Up" subtitle="Save a file you can restore later" onClick={backup} chevron />
           <Row icon={<Tile icon="repeat" color="var(--gray)" />} title="Restore from Backup" onClick={() => file.current?.click()} chevron />
         </Group>
-        <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && restore(e.target.files[0])} />
+        <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => {
+            const f = e.target.files?.[0]
+            // Cleared so the same file can be picked again after a failed try.
+            e.target.value = ''
+            if (f) restore(f)
+          }}
+        />
       </Section>
 
       <Section footer={sampleMode ? "You're looking at sample data. Your own data is untouched and comes back when you leave." : 'Fill the app with six weeks of made-up spending to see how everything looks. Your own data stays safe.'}>

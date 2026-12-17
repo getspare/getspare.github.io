@@ -7,6 +7,7 @@ import { Money, Tile, useOverlay } from '../components/ui'
 import { Ring } from '../components/Ring'
 import { BrandMark, Wordmark } from '../components/Brand'
 import { AmountField } from '../components/Fields'
+import { payByDate } from '../lib/splits'
 import type { PlanKind } from '../lib/types'
 
 interface Draft {
@@ -75,7 +76,7 @@ export function Onboarding() {
           dueDay: i.dueDay,
           ...(i.kind === 'credit' && i.total > 0 ? { total: i.total, paid: Math.min(i.paid, i.total), asOf: today } : {}),
         })),
-      valid.filter((i) => i.kind === 'split').map((i) => ({ friend: i.name.trim(), amount: amt(i), note: '', date: today })),
+      valid.filter((i) => i.kind === 'split').map((i) => ({ friend: i.name.trim(), amount: amt(i), note: '', date: today, budget: true, payBy: payByDate(today, payday, 'this') })),
     )
   }
 

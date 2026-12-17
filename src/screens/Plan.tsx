@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useStore } from '../lib/store'
-import { instalments } from '../lib/budget'
+import { instalments, paidIn } from '../lib/budget'
+import { bankCheck, latestBalances } from '../lib/bank'
 import { isSettled, openSplits, payByDate, payWhen, settledOn, splitLeft, splitPaid } from '../lib/splits'
 import { fmtDayMonth, ordinal } from '../lib/dates'
 import { Icon, type IconName } from '../components/Icon'
@@ -8,7 +9,7 @@ import { Group, Money, NavHeader, Row, Section, Segmented, Tile, Toggle, useOver
 import { Sheet } from '../components/Sheet'
 import { AmountField, DayField, StepperField, TextField } from '../components/Fields'
 import { Settings } from './Settings'
-import type { OneOff, PlanItem, PlanKind, Split } from '../lib/types'
+import type { BankBalance, OneOff, PlanItem, PlanKind, Split } from '../lib/types'
 
 interface KindMeta {
   title: string
@@ -26,7 +27,7 @@ const KINDS: Record<PlanKind, KindMeta> = {
   saving: { title: 'Savings', add: 'Add Savings Goal', icon: 'piggy', color: 'var(--green)', footer: 'Paid to yourself first. GetSpare never lets your spending touch this.', placeholder: 'Emergency fund' },
 }
 
-type Editing = { type: 'item'; kind: PlanKind; item?: PlanItem } | { type: 'salary' } | { type: 'oneoff'; item?: OneOff } | { type: 'split'; item?: Split } | { type: 'settings' } | null
+type Editing = { type: 'item'; kind: PlanKind; item?: PlanItem } | { type: 'bank'; item?: BankBalance } | { type: 'salary' } | { type: 'oneoff'; item?: OneOff } | { type: 'split'; item?: Split } | { type: 'settings' } | null
 
 /** "Due on the 5th", or for instalments "2 of 3 left · next 5 Jan" */
 export function itemSubtitle(p: PlanItem, today: string): string | undefined {
@@ -53,7 +54,17 @@ export function Plan() {
     { label: 'To spend', value: Math.max(0, b.salary + b.extraIncome + b.oneOffIn - b.fixed - b.credit - b.saving - b.oneOffOut - b.owed), color: 'var(--mint)' },
   ].filter((s) => s.value > 0)
 
-  const oneOffs = data.oneOffs.filter((o) => o.date >= snap.cycle.start && o.date <= snap.cycle.end).sort((a, z) => (a.date < z.date ? 1 : -1))
+  const inCycle = data.oneOffs.filter((o) => o.date >= snap.cycle.start && o.date <= snap.cycle.end)
+  // Money in from statements is grouped into one line, so a month of small credits doesn't fill the list.
+  const fromStatements = inCycle.filter((o) => o.source === 'import')
+  const oneOffs = inCycle.filter((o) => o.source !== 'import').sort((a, z) => (a.date < z.date ? 1 : -1))
+  const paidNote = (p: PlanItem) => {
+    const paid = paidIn(data, p, snap.cycle)
+    if (!paid) return itemSubtitle(p, today)
+    const last = (data.paid ?? []).filter((x) => x.plan === p.id && x.date >= snap.cycle.start && x.date <= snap.cycle.end).reduce((a, x) => (x.date > a ? x.date : a), '')
+    const state = paid >= p.amount - 1 ? `Paid ${fmtDayMonth(last)}` : `${fmt(paid)} of ${fmt(p.amount)} paid`
+    return paid > p.amount + 1 ? `${state} · ${fmt(paid - p.amount)} more than planned, counted` : state
+  }
 
   return (
     <div className="screen">
@@ -93,6 +104,8 @@ export function Plan() {
         {b.spendable < 0 && <p className="flow-warn">Your commitments are more than your income. Lower a savings goal or a cost to get a daily limit.</p>}
       </div>
 
+      <BankSection onEdit={(item) => setEditing({ type: 'bank', item })} />
+
       <Section title="Income">
         <Group>
           <Row icon={<Tile icon="wallet" color="var(--mint)" />} title="Salary" subtitle={`Paid on the ${ordinal(data.settings.payday)}`} value={fmt(data.settings.salary)} chevron onClick={() => setEditing({ type: 'salary' })} />
@@ -116,7 +129,7 @@ export function Plan() {
               <Group>
                 {items.map((p) => {
                   const done = instalments(p, today)?.left === 0
-                  return <Row key={p.id} done={done} icon={<Tile icon={done ? 'check' : meta.icon} color={done ? 'var(--gray)' : meta.color} />} title={p.name} subtitle={itemSubtitle(p, today)} value={fmt(p.amount)} chevron onClick={() => setEditing({ type: 'item', kind, item: p })} />
+                  return <Row key={p.id} done={done} icon={<Tile icon={done ? 'check' : meta.icon} color={done ? 'var(--gray)' : meta.color} />} title={p.name} subtitle={paidNote(p)} value={fmt(p.amount)} chevron onClick={() => setEditing({ type: 'item', kind, item: p })} />
                 })}
                 <Row icon={<Icon name="plus" size={18} />} title={meta.add} tone="tint" onClick={() => setEditing({ type: 'item', kind })} />
               </Group>
@@ -128,6 +141,14 @@ export function Plan() {
 
       <Section title="This Month Only" footer="A bonus, a wedding gift, a surprise repair. Changes this month's daily limit, then goes away.">
         <Group>
+          {fromStatements.length > 0 && (
+            <Row
+              icon={<Tile icon="download" color="var(--mint)" />}
+              title="Money in from statements"
+              subtitle={`${fromStatements.length} ${fromStatements.length === 1 ? 'payment' : 'payments'} received this month`}
+              value={<span className="tone-good">+{fmt(fromStatements.reduce((a, o) => a + (o.type === 'income' ? o.amount : -o.amount), 0))}</span>}
+            />
+          )}
           {oneOffs.map((o) => (
             <Row
               key={o.id}
@@ -145,6 +166,9 @@ export function Plan() {
 
       <Sheet open={editing?.type === 'item'} onClose={close} label="Edit plan item">
         {editing?.type === 'item' && <ItemForm key={editing.item?.id ?? editing.kind} kind={editing.kind} item={editing.item} onClose={close} />}
+      </Sheet>
+      <Sheet open={editing?.type === 'bank'} onClose={close} label="Bank balance">
+        {editing?.type === 'bank' && <BankForm key={editing.item?.account ?? 'new'} item={editing.item} onClose={close} />}
       </Sheet>
       <Sheet open={editing?.type === 'salary'} onClose={close} label="Salary">
         {editing?.type === 'salary' && <SalaryForm onClose={close} />}
@@ -201,7 +225,9 @@ function ItemForm({ kind, item, onClose }: { kind: PlanKind; item?: PlanItem; on
   }
   const remove = async () => {
     if (!item) return
-    if (!(await confirm({ title: `Delete ${item.name}?`, message: `Your daily limit goes up by about ${fmt(item.amount / 30)}.`, confirmLabel: 'Delete', destructive: true }))) return
+    const active = !(instalments(item, today)?.left === 0)
+    const effect = !active ? 'It’s already paid off, so your daily limit stays the same.' : kind === 'income' ? `Your daily limit goes down by about ${fmt(item.amount / 30)}.` : `Your daily limit goes up by about ${fmt(item.amount / 30)}.`
+    if (!(await confirm({ title: `Delete ${item.name}?`, message: effect, confirmLabel: 'Delete', destructive: true }))) return
     deletePlanItem(item.id)
     onClose()
     toast(`${item.name} deleted`, { label: 'Undo', run: () => savePlanItem(item) })
@@ -464,7 +490,8 @@ function SplitForm({ item, onClose }: { item?: Split; onClose: () => void }) {
           Mark as Not Paid
         </button>
       )}
-      {item && (
+      {/* A set-aside split with payments was already taken from a budget; deleting it would count the payments twice. */}
+      {item && !(item.budget && paid > 0) && (
         <button
           type="button"
           className="btn-danger-row"
@@ -476,6 +503,108 @@ function SplitForm({ item, onClose }: { item?: Split; onClose: () => void }) {
           }}
         >
           Delete
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** Lines GetSpare up with what the bank actually holds. */
+function BankSection({ onEdit }: { onEdit: (item?: BankBalance) => void }) {
+  const { data, snap, fmt, matchToBank } = useStore()
+  const { confirm, toast } = useOverlay()
+  const check = bankCheck(data, snap)
+  if (!check) {
+    return (
+      <Section title="Bank Check" footer="Type what your bank shows now. GetSpare works out what that leaves free after bills still to pay and savings, and compares it with its own number.">
+        <Group>
+          <Row icon={<Tile icon="wallet" color="var(--indigo, var(--blue))" />} title="Check Against Your Bank" tone="tint" onClick={() => onEdit()} />
+        </Group>
+      </Section>
+    )
+  }
+  const minus = (n: number) => `−${fmt(n)}`
+  const names = (list: { item: PlanItem }[]) => list.map((x) => x.item.name).slice(0, 3).join(', ') + (list.length > 3 ? '…' : '')
+  const billTotal = check.bills.reduce((a, x) => a + x.amount, 0)
+  const saveTotal = check.savings.reduce((a, x) => a + x.amount, 0)
+  const off = Math.abs(check.gap) >= 50
+  const match = async () => {
+    const ok = await confirm({
+      title: 'Match your bank?',
+      message:
+        check.gap > 0
+          ? `Adds ${fmt(check.gap)} to this month as “Bank check”, so your daily limit counts the money your bank really has.`
+          : `Takes ${fmt(-check.gap)} off this month as “Bank check”, for spending that never got logged.`,
+      confirmLabel: 'Match',
+    })
+    if (!ok) return
+    matchToBank()
+    toast('Matched to your bank')
+  }
+  return (
+    <Section
+      title="Bank Check"
+      footer={
+        !off
+          ? 'GetSpare and your bank agree.'
+          : check.gap > 0
+            ? `Your bank has ${fmt(check.gap)} more than GetSpare expects. Usually money left from before this month, savings you kept in the account, or money in that wasn’t logged.`
+            : `Your bank has ${fmt(-check.gap)} less than GetSpare expects. Usually spends that weren’t logged (cash, card, other apps) or a payment from this account that isn’t in your plan.`
+      }
+    >
+      <Group>
+        {check.accounts.map((a) => (
+          <Row key={a.account} icon={<Tile icon="wallet" color="var(--blue)" />} title={a.account} subtitle={`On ${fmtDayMonth(a.date)}`} value={fmt(a.amount)} chevron onClick={() => onEdit(a)} />
+        ))}
+        {billTotal > 0 && <Row title="Bills still to pay" subtitle={names(check.bills)} value={minus(billTotal)} />}
+        {saveTotal > 0 && <Row title="Savings not moved out yet" subtitle={names(check.savings)} value={minus(saveTotal)} />}
+        {check.owed > 0 && <Row title="Set aside for friends" value={minus(check.owed)} />}
+        {check.later > 0 && <Row title={`Spent after ${fmtDayMonth(check.asOf)}`} subtitle="Logged here, not in that balance yet" value={minus(check.later)} />}
+        <Row title="Free to spend, by your bank" value={<b className={check.free < 0 ? 'tone-bad' : ''}>{fmt(check.free)}</b>} />
+        <Row title="Left this month, by GetSpare" value={<span className={check.app < 0 ? 'tone-bad' : ''}>{fmt(check.app)}</span>} />
+        {off && <Row icon={<Icon name="repeat" size={18} />} title="Match My Bank" tone="tint" onClick={match} />}
+        <Row icon={<Icon name="plus" size={18} />} title="Add Another Account" tone="tint" onClick={() => onEdit()} />
+      </Group>
+    </Section>
+  )
+}
+
+function BankForm({ item, onClose }: { item?: BankBalance; onClose: () => void }) {
+  const { data, today, setBank, removeBank } = useStore()
+  const { confirm } = useOverlay()
+  const taken = latestBalances(data).map((b) => b.account)
+  const [account, setAccount] = useState(item?.account ?? (taken.length ? `Account ${taken.length + 1}` : 'Main account'))
+  const [amount, setAmount] = useState(item ? String(item.amount) : '')
+  const ok = account.trim().length > 0 && amount.trim() !== '' && !Number.isNaN(Number(amount))
+  return (
+    <div className="form">
+      <FormBar
+        title={item ? 'Bank Balance' : 'Add Bank Balance'}
+        onClose={onClose}
+        canSave={ok}
+        onSave={() => {
+          if (item && item.account !== account.trim()) removeBank(item.account)
+          setBank({ account: account.trim(), amount: Number(amount), date: today })
+          onClose()
+        }}
+      />
+      <AmountField value={amount} onChange={setAmount} currency={data.settings.currency} autoFocus label="Balance" />
+      <p className="form-caption">what the bank app shows right now</p>
+      <div className="group">
+        <TextField label="Account" value={account} onChange={setAccount} placeholder="Main account" />
+      </div>
+      {item && (
+        <button
+          type="button"
+          className="btn-danger-row"
+          onClick={async () => {
+            if (await confirm({ title: `Remove ${item.account}?`, confirmLabel: 'Remove', destructive: true })) {
+              removeBank(item.account)
+              onClose()
+            }
+          }}
+        >
+          Remove Account
         </button>
       )}
     </div>

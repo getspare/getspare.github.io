@@ -52,6 +52,8 @@ export interface Breakdown {
   oneOffOut: number
   /** Owed to friends that you chose to set aside from this period's budget */
   owed: number
+  /** Paid above the plan this period (a bigger bill, rent that went up): counts against the budget */
+  overpaid: number
   carryIn: number
   income: number
   committed: number
@@ -91,11 +93,22 @@ export function breakdown(data: AppData, cycle: Cycle): Breakdown {
   const oneOffOut = inCycle.filter((o) => o.type === 'expense').reduce((s, o) => s + o.amount, 0)
   const carryIn = !before ? 0 : before.choice === 'carry' ? closeLeftover(data, before) : (before.carryOver ?? 0)
   const income = salary + extraIncome + oneOffIn + carryIn
-  const committed = fixed + credit + saving + oneOffOut + owed
+  const overpaid = overpaidIn(data, cycle)
+  const committed = fixed + credit + saving + oneOffOut + owed + overpaid
   const prorate = effectiveCycle(data, cycle).days / cycle.days
   const regular = salary + extraIncome - fixed - credit - saving
-  const spendable = regular * prorate + oneOffIn + carryIn - oneOffOut - owed
-  return { salary, extraIncome, fixed, credit, saving, oneOffIn, oneOffOut, owed, carryIn, income, committed, spendable, prorate }
+  const spendable = regular * prorate + oneOffIn + carryIn - oneOffOut - owed - overpaid
+  return { salary, extraIncome, fixed, credit, saving, oneOffIn, oneOffOut, owed, overpaid, carryIn, income, committed, spendable, prorate }
+}
+
+/** What was paid towards a plan item in a period, from statements. */
+export function paidIn(data: AppData, item: PlanItem, cycle: Cycle): number {
+  return (data.paid ?? []).filter((p) => p.plan === item.id && p.date >= cycle.start && p.date <= cycle.end).reduce((a, p) => a + p.amount, 0)
+}
+
+/** Money paid above each plan item's amount in a period. Paying less, or not yet, changes nothing. */
+export function overpaidIn(data: AppData, cycle: Cycle): number {
+  return data.plan.filter((p) => p.kind !== 'income' && p.amount > 0).reduce((a, p) => a + Math.max(0, paidIn(data, p, cycle) - p.amount), 0)
 }
 
 export function spentByDay(expenses: Expense[], cycle: Cycle): Map<string, number> {
@@ -290,6 +303,12 @@ export function closeAll(data: AppData, today: string, choice?: 'savings' | 'car
     next = { ...next, closes: [...next.closes, closeFor(next, p.cycle, pick)] }
   }
   return next
+}
+
+/** A period's budget: the frozen one once it has closed, so a later plan change doesn't rewrite the past. */
+export function periodSpendable(data: AppData, cycle: Cycle): number {
+  const c = data.closes.find((x) => x.start === cycle.start && x.spendable !== undefined)
+  return c?.spendable ?? breakdown(data, cycle).spendable
 }
 
 /** Closes saved before budgets were frozen: freeze them now, keeping the leftover they showed. */

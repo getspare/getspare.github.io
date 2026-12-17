@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
-import { breakdown, categoryTotals, closeCycle, closeLeftover, dayStatuses, effectiveCycle, insights, spentByDay, type DayStatus, type Insight } from '../lib/budget'
+import { categoryTotals, periodSpendable, closeCycle, closeLeftover, dayStatuses, effectiveCycle, insights, spentByDay, type DayStatus, type Insight } from '../lib/budget'
 import { budgetExpenses } from '../lib/splits'
 import { category } from '../lib/categories'
 import { merchant } from '../lib/merchants'
@@ -25,11 +25,11 @@ interface Period {
 
 function periodFor(data: AppData, full: Cycle, today: string): Period {
   const eff = effectiveCycle(data, full)
-  const b = breakdown(data, full)
+  const spendable = periodSpendable(data, full)
   const until = today < eff.end ? today : eff.end
-  const days = dayStatuses(b.spendable, spentByDay(budgetExpenses(data), eff), eff, until)
+  const days = dayStatuses(spendable, spentByDay(budgetExpenses(data), eff), eff, until)
   const spent = days.reduce((a, d) => a + d.spent, 0)
-  return { cycle: eff, days, spent, avgDaily: days.length ? spent / days.length : 0, baseline: b.spendable / eff.days, until }
+  return { cycle: eff, days, spent, avgDaily: days.length ? spent / days.length : 0, baseline: spendable / eff.days, until }
 }
 
 export function Insights() {
@@ -47,7 +47,9 @@ export function Insights() {
   const { cycle, baseline } = p
 
   const highlights = useMemo(() => (which === 'this' ? insights(data, snap, fmt) : []), [data, snap, fmt, which])
-  const cats = useMemo(() => categoryTotals(data.expenses, cycle.start, cycle.end), [data.expenses, cycle])
+  // Same spends the budget counts, so the shares add up to 100%.
+  const cats = useMemo(() => categoryTotals(budgetExpenses(data), cycle.start, cycle.end), [data, cycle])
+  const catSum = cats.reduce((a, c) => a + c.total, 0)
   const diff = p.avgDaily - baseline
   const places = useMemo(() => {
     const totals = new Map<string, { total: number; count: number }>()
@@ -121,7 +123,7 @@ export function Insights() {
             </div>
             <Group>
               {cats.map((c) => (
-                <Row key={c.id} icon={<CategoryTile id={c.id} />} title={category(c.id).label} subtitle={`${c.count} ${c.count === 1 ? 'spend' : 'spends'} · ${Math.round((c.total / Math.max(1, p.spent)) * 100)}%`} value={fmt(c.total)} />
+                <Row key={c.id} icon={<CategoryTile id={c.id} />} title={category(c.id).label} subtitle={`${c.count} ${c.count === 1 ? 'spend' : 'spends'} · ${Math.round((c.total / Math.max(1, catSum)) * 100)}%`} value={fmt(c.total)} />
               ))}
             </Group>
           </>

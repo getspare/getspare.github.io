@@ -18,6 +18,45 @@ export interface ParseResult {
   txns: RawTxn[]
   /** What kind of statement it looked like */
   kind: 'Google Pay statement' | 'bank statement' | 'spreadsheet'
+  /** The balance at the end of the statement, when it shows one (bank statements do, Google Pay doesn't) */
+  balance?: { amount: number; date: string }
+  /** Last four digits of the account number, when the statement shows it */
+  account?: string
+}
+
+/** "A/c No: XXXXXXX1234" → "1234" */
+export function findAccount(text: string): string | undefined {
+  const m = /\b(?:a\/?c|account)\s*(?:no\.?|number|num)?\s*[:.\-]?\s*[x*\d\s-]{0,18}(\d{4})\b/i.exec(text)
+  return m?.[1]
+}
+
+/** Picks the balance at the end: the latest date; on that date, the last line in date order. */
+function endBalance(list: { date: string; amount: number }[]): { amount: number; date: string } | undefined {
+  if (!list.length) return undefined
+  const ascending = list[0].date <= list[list.length - 1].date
+  const latest = list.reduce((a, x) => (x.date > a ? x.date : a), list[0].date)
+  const same = list.filter((x) => x.date === latest)
+  const pick = ascending ? same[same.length - 1] : same[0]
+  return { amount: pick.amount, date: pick.date }
+}
+
+/** The closing balance column of a spreadsheet statement. */
+export function balanceFromRows(rows: unknown[][]): { amount: number; date: string } | undefined {
+  const text = (v: unknown) => (v == null ? '' : v instanceof Date ? toISO(v) : String(v)).trim()
+  for (let r = 0; r < Math.min(rows.length, 60); r++) {
+    const h = rows[r].map((c) => text(c).toLowerCase())
+    const bal = h.findIndex((x) => has(x, 'balance'))
+    const date = h.findIndex((x) => has(x, 'date') && !has(x, 'value date'))
+    if (bal < 0 || date < 0) continue
+    const list: { date: string; amount: number }[] = []
+    for (const row of rows.slice(r + 1)) {
+      const d = cellDate(row[date])
+      const a = toAmount(row[bal])
+      if (d && a != null) list.push({ date: d, amount: a })
+    }
+    return endBalance(list)
+  }
+  return undefined
 }
 
 export class NeedsPassword extends Error {
@@ -267,6 +306,7 @@ export function fromLines(lines: string[]): ParseResult {
   const opening = lines.find((l) => /opening balance/i.test(l))
   const openNums = opening ? [...opening.matchAll(MONEY)].map((m) => toAmount(m[0])).filter((n): n is number => n != null) : []
   let prevBalance: number | null = openNums.length ? openNums[openNums.length - 1] : null
+  const balances: { date: string; amount: number }[] = []
   for (const b of blocks) {
     const text = b.join('  ')
     const date = findDate(text)
@@ -299,6 +339,7 @@ export function fromLines(lines: string[]): ParseResult {
     // Bank statement: the last number is usually the running balance; its change tells debit from credit.
     const nums = monies.map((m) => toAmount(m)).filter((n): n is number => n != null)
     if (!nums.length) continue
+    if (nums.length >= 2) balances.push({ date: date.iso, amount: nums[nums.length - 1] })
     // Dr/Cr only counts right next to an amount: "CREDIT CARD PAYMENT" in a narration is not a direction.
     // A Dr/Cr after the last number belongs to the running balance, so it's left out.
     const found = [...text.matchAll(MONEY)]
@@ -330,7 +371,13 @@ export function fromLines(lines: string[]): ParseResult {
     out.push({ date: date.iso, time: findTime(text), amount, type, description })
   }
   if (!out.length) throw new Unreadable("Couldn't find any transactions in this PDF.")
-  return { txns: out, kind: gpay ? 'Google Pay statement' : 'bank statement' }
+  if (gpay) return { txns: out, kind: 'Google Pay statement' }
+  // A closing balance line wins over the last running balance.
+  const closing = lines.find((l) => /closing balance/i.test(l))
+  const closeNums = closing ? [...closing.matchAll(MONEY)].map((m) => toAmount(m[0])).filter((n): n is number => n != null) : []
+  const last = endBalance(balances)
+  const balance = closeNums.length && last ? { amount: closeNums[closeNums.length - 1], date: last.date } : last
+  return { txns: out, kind: 'bank statement', balance, account: findAccount(all) }
 }
 
 /* ---------- Entry point ---------- */
@@ -338,10 +385,16 @@ export function fromLines(lines: string[]): ParseResult {
 export async function parseStatement(file: File, password?: string): Promise<ParseResult> {
   const name = file.name.toLowerCase()
   if (name.endsWith('.pdf') || file.type === 'application/pdf') return fromLines(await pdfLines(file, password))
-  if (name.endsWith('.csv') || file.type === 'text/csv' || name.endsWith('.txt')) return { txns: fromRows(parseCsv(await file.text())), kind: 'spreadsheet' }
+  const sheet = (rows: unknown[][]): ParseResult => ({
+    txns: fromRows(rows),
+    kind: 'spreadsheet',
+    balance: balanceFromRows(rows),
+    account: findAccount(rows.slice(0, 30).map((r) => r.join(' ')).join(' ')),
+  })
+  if (name.endsWith('.csv') || file.type === 'text/csv' || name.endsWith('.txt')) return sheet(parseCsv(await file.text()))
   if (name.endsWith('.xlsx')) {
     const { readSheet } = await import('read-excel-file/browser')
-    return { txns: fromRows(await readSheet(file)), kind: 'spreadsheet' }
+    return sheet(await readSheet(file))
   }
   if (name.endsWith('.xls')) throw new Unreadable('Old .xls files can’t be read. Open it and save as .xlsx or .csv, or download the PDF instead.')
   throw new Unreadable('Choose a PDF, CSV or Excel (.xlsx) statement.')
